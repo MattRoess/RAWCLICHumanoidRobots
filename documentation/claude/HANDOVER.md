@@ -2,6 +2,21 @@
 
 Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude.
 
+## 2026-12-08: one discussion for both projects; the handover of the day is in RAWCLICDataCenters
+
+**2026-12-09: Gemini takes over both projects.** Its handover, for both, is in
+`RAWCLICDataCenters/documentation/claude/HANDOVER.md`, section "2026-12-09: handover to Gemini": read that first.
+
+Since 2026-12-08 the data centres and the humanoid robots are worked on in one discussion. The day's tasks, his words and
+what is open stand in `RAWCLICDataCenters/documentation/claude/HANDOVER.md`, section 2026-12-08. For this project: the
+boards' elements checked against RAWCLICMaterials' new PCBElectronics, read only (VERIFICATION V243: significant
+differences); a research agent on the composition of the robots' parts, read only, done on 2026-12-09 and saved for the
+integration in `documentation/claude/research_2026-12-09_robot_parts.md` (every value a proposal, not entered; his words
+of 2026-12-09: "All this information has to be avaibale in the future for the integration. It will not be done today,
+but later"; its battery citations checked in V244); his words "Do not implement any material element modifications!!".
+Nothing in this project changed but V243, V244, that report and this section; committed and pushed on his word ("commit
+and push", 2026-12-09).
+
 Renamed 2026-11-02 (Matthias: "There should be no stock and flow, this comes later", "Yes, rename it"): what 02 writes into
 `data/consolidated/` is "the draws of each robot type", no longer "draws for stock-and-flow"; the dated entries below keep
 the words they were written with.

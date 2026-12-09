@@ -106,6 +106,70 @@ material declaration). Until then the elements of one robot are **not validated*
 95 % ranges.
 
 
+## 2026-12-09
+
+### V244. The research report's battery citations of the workbooks (read only)
+
+**What.** `documentation/claude/research_2026-12-09_robot_parts.md` § 2.7 gives the database's battery energies of
+Figure 03 and Atlas, against the makers' values. Checked: the cited rows and the energies derived from them.
+
+**How.** The rows read with openpyxl (read only); the energies recomputed by hand from the robots' masses in
+`data/researched/humanoid_register.xlsx`.
+
+**Against what.** `data/researched/2_full_scale_general_purpose_ai_research/parts_taken_apart.xlsx` (Constants rows 9
+and 15, Parts rows 296 to 298) and `3_industrial_logistics_warehousing/parts_taken_apart.xlsx` (Constants row 10, Parts
+rows 205 and 206), on this Mac on 2026-12-09.
+
+**Result.**
+- **The rows match:** battery energy per kg of robot 7.335 / 14.67 / 22.005 Wh/kg (type 2 row 9, type 3 row 10); the
+  housing 0.207 / 0.414 / 0.859 of its cells (type 2 row 15). Figure 03's and Atlas's cells come from that energy, their
+  housings from that share.
+- **Atlas matches:** 90 kg (register 89 / 90 / 91) × 7.335 / 14.67 / 22.005 Wh/kg = 0.66 / 1.32 / 1.98 kWh, as the report
+  gives.
+- **Figure 03 slightly off, conclusion unchanged:** the report takes 61 kg, the register's maximum (59 / 60 / 61); at the
+  mode of 60 kg the energies are 0.44 / 0.88 / 1.32 kWh, against the report's 0.45 / 0.89 / 1.34. Figure AI's 2.3 kWh
+  stays about 2.6 times the database's mode and above its maximum.
+
+**Not covered.** The new sources were not opened again; the agent's other values, its arithmetic and its proposals
+were not checked; the report's other citations of the workbooks were not checked.
+
+## 2026-12-08
+
+### V243. The boards' elements against RAWCLICMaterials' new MaterialElement_PCBElectronics.xlsx (read only)
+
+His words: "I have these new material element specifications. I want that you first check PCBElectronics. Are there in
+line, what we use or are there any significant differences".
+
+**What:** the new workbook (`RAWCLICMaterials/MaterialElement_PCBElectronics.xlsx`, 2026-12-03: wt% Low and High of whole
+populated assemblies, 48 elements and a rest) against what 02 uses for a board: RAWCLICVehicleElectronics' car board
+categories (`Data/04_VehiclePCBComposition.xlsx`, mg per cm2 of Au, Ag, Pd, Sn, Ni, Al, Zn, Fe, Pb), copper as a share of
+the board's mass (Constants 0.125 / 0.2 / 0.287, Bizzo 2014), tantalum per kg from RAWCLICDataCenters' sheet
+BoardsAndComponents (0 / 0.0001 / 0.00045), the board's mass its area times 0.28 / 0.56 / 0.84 g per cm2 (Constants).
+
+**How:** a script of Claude's, kept since 2026-12-09 with its full output in
+`RAWCLICDataCenters/documentation/claude/research_2026-12-08_pcb_comparison.md`. The car categories as the Boards sheets of the six types
+use them (rows: PE_HVS 1,000, ITC 517, BMS 324, VCC 4) beside the new rows Claude matched: PE_HVS (joint drivers, power
+distribution, capacitor boards) VFDMotorDriveBoard and DCDCPowerConverterBoard; ITC (computer boards)
+ADASDomainControllerBoard and laptopMotherboard; BMS and VCC automotiveECU. The mg per cm2 as wt% at the model's 0.56 g
+per cm2 (exact at the mode: the model's board mass is the area times it); the mode set against the new Low to High.
+
+**Result:**
+1. **Copper** (20 %, 12.5 to 28.7) in range or close for every match. **Tantalum** in range against automotiveECU, 5
+   times below for the computer boards.
+2. **Joint drivers and power boards (PE_HVS):** tin 4.5 times, nickel 5.6 to 6.7, aluminium 3.4 to 4.5, zinc 8 to 14,
+   iron 11 to 15 times below the new rows, the ranges not overlapping; gold 2.8 times below; silver, palladium and lead
+   in range.
+3. **Computer boards (ITC):** nickel 7 to 10 times, zinc 14 to 17, aluminium 4.5, iron 3.4 to 4.5, tin 1.8 to 2.5 times
+   below; gold and silver 1.4 to 2.2 times below; palladium in range.
+4. **BMS and VCC** against automotiveECU (measured literature): gold 2.2 to 5.6 times, nickel 2.4 to 4, zinc 6 to 11, tin
+   1.7 to 2.3 times below; copper, tantalum, palladium and lead in range.
+5. **Not held by the model** (new rows, midpoint at least 0.1 wt%): barium 0.15 to 1.6, antimony 0.1 to 0.55, titanium
+   0.08 to 0.6, silicon, phosphorus.
+
+**Not covered:** the matches are Claude's (his to confirm); the new workbook's own sources not read; the sensors
+(RAWCLICVehicleElectronics' 07, mg per sensor element) not compared with the new rows PCBWithSensors (wt%: needs each
+sensor's mass); nothing in the model changed.
+
 ## 2026-11-25
 
 ### V242. The dated inputs of 04 against the ai-2040 article (read only; his "Option 1, yes to the tests and the rules")
