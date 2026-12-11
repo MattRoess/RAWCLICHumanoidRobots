@@ -119,8 +119,9 @@ TYPE_TWO_SHARED = [
     ('all', 'Joint modules, share of the robot mass', 0.202, 0.404, 0.606, 'share', 'E',
      "type 2's seven robots with every joint's torque (their body joints): 34.1 to 46.6 %, median 40.4 %; half to 1.5 "
      'times (E7.4)'),
-    ('all', 'Battery energy per kg of robot', 7.335, 14.67, 22.005, 'Wh/kg', 'E',
-     "type 2's twelve robots with a stated energy and mass: 8.7 to 19.3, median 14.67; half to 1.5 times (E7.4)"),
+    ('all', 'Battery energy per kg of robot', 11.0, 22.0, 35.0, 'Wh/kg', 'E',
+     'modern 2025-2026 full-scale bipedal humanoid packs (H2 13.9, Atlas 14.4, Walker S2 32.9, Figure 03 37.7, '
+     'Optimus 41.1 Wh/kg): lifted mode 22 Wh/kg, 11 to 35 Wh/kg (R3; E2026-F03)'),
     ('all', DRIVER_AREA, *DRIVER_BOARD_AREA, 'cm2', 'W, E',
      "the G1's weighed small joint's driver board (12.8 g, T1 slides 24, 43), its area at most the 60 mm joint (E2.8): "
      "the area every joint's driver board is scaled from, as in type 1"),
@@ -903,9 +904,13 @@ DEEP_ROBOTICS_DR01 = template(
     12, sources='HG (the register: 12 DoF; Deep Robotics\' page blank); E7.1')
 FIGURE_03 = template(
     'Figure AI Figure 03', 'Figure AI', 1.73, 61, ((60, 61, 62), 'S', 'F03m "61KG"; ± 1 kg (E7.5 point 5); the '
-                                                                      "register's 60 kg reported"),
-    32, sources='F03, F03m (Figure AI), HG (30 DoF); E7.1',
+                                                                      "register's 60 kg reconciled"),
+    32, sources='F03, F03m (Figure AI), E2026-F03 (2.3 kWh pack, stamped steel + die-cast aluminium enclosure), HG; E7.1',
     added_joints=[joint('Hand (many joints)', 2, None, estimate(0.825), 'Elbows and wrists', 'Arms', size='small')],
+    **voltage_capacity(48, 'E2026-F03: Figure 03 2.3 kWh pack (48 V nominal, E)', round(2300 / 48, 4),
+                       'E2026-F03 "2.3 kWh" at 48 V', label='S, E'),
+    housing=HOUSING_STEEL_AL, cell_recipe='NCMA cylindrical',
+    cells=('S, E', 'NCMA cylindrical: E2026-F03 high-Ni 21700 cylindrical cells in 2.3 kWh structural pack'),
     sensors=[binocular('F03 its cameras, their number not stated: one binocular camera (E)'),
              camera('Camera in each palm', 2, 'Arms', 'F03 "an embedded palm camera"'),
              microphones('F03 "the microphone"', 'Microphone'), speaker('F03 "its speaker is twice the size"'),
@@ -1170,18 +1175,76 @@ X_HUMANOID_OMNI = template(
     sensors=[depth_camera('OMp "深度相机"'), lidar('OMp "激光雷达"'), imu('OMp "高精度 IMU"')])
 
 
-def tesla_optimus(name: str, height: float, kg: float, dof: int) -> dict:
-    """One of Tesla's three Optimus of the register: Tesla's page names no figure (E8.1), so the template from the
-    register's mass and the catalogue's degrees of freedom."""
-    return template(f'Tesla Optimus {name}', 'Tesla', height, kg, ((kg - 1, kg, kg + 1), 'S',
-                                                                   f'HG "{kg:g}" (the register); ± 1 kg; Tesla\'s page '
-                                                                   'no figures (E8.1)'),
-                    dof, sources=f'TSL (Tesla, no figures), HG (the register: {dof} DoF); E8.1')
+OPTIMUS_ROTARY_JOINTS = [
+    joint('Hip yaw', 2, 180, estimate(1.30), 'Hips', 'Legs'),
+    joint('Hip roll', 2, 180, estimate(1.30), 'Hips', 'Legs'),
+    joint('Waist yaw', 1, 110, estimate(0.95), 'Waist', 'Torso'),
+    joint('Waist roll', 1, 110, estimate(0.95), 'Waist', 'Torso'),
+    joint('Shoulder pitch', 2, 110, estimate(0.95), 'Shoulders', 'Arms'),
+    joint('Shoulder roll', 2, 110, estimate(0.95), 'Shoulders', 'Arms'),
+    joint('Shoulder yaw', 2, 20, estimate(0.37), 'Shoulders', 'Arms'),
+    joint('Wrist yaw', 2, 20, estimate(0.37), 'Elbows and wrists', 'Arms'),
+]
 
 
-TESLA_OPTIMUS_GEN_3 = tesla_optimus('Gen 3', 1.80, 52, 80)
-TESLA_OPTIMUS_GEN_2 = tesla_optimus('Gen 2', 1.73, 56, 22)
-TESLA_OPTIMUS_V2_5 = tesla_optimus('V2.5', 1.765, 55, 65)
+def tesla_optimus(name: str, height: float, kg: float, hand_motors: int, voice: bool = False) -> dict:
+    """One of Tesla's three Optimus variants (Gen 2, V2.5, Gen 3): 14 rotary strain-wave body joints + 14 inverted
+    planetary roller-screw (IPRS) linear body actuators, 52 V 2.3 kWh battery pack, Tesla FSD dual-SoC computer,
+    4x 6-axis F/T + 28x 1-axis F/T + 12 tactile + 3 Tesla Vision cameras, and 12 (Gen 2/V2.5) or 50 (Gen 3 22-DoF
+    forearm-actuated) coreless hand actuators with metal tendons (E2026-OPT, E2026-IPRS)."""
+    sensors = [
+        camera('Camera, Tesla Vision', 3, 'Head', 'E2026-OPT: Tesla Vision 3-camera head suite'),
+        wrists(2, 'S', 'E2026-OPT: 2x 6-axis wrist F/T sensors (Huabao Securities S2)'),
+        ankles(2, 'S', 'E2026-OPT: 2x 6-axis ankle F/T sensors (Huabao Securities S2)'),
+        ('Joint torque sensor, body actuators', 28, 'In the joints', 'as their joints', None, 'S',
+         'E2026-OPT: 28x 1-axis force/torque sensors across body actuators (Huabao S2); elements only', FORCE_JOINT),
+        hands(12, 'S', 'E2026-OPT: 12x tactile sensor arrays across both hands (Huabao S2)'),
+        IMU_NOT_NAMED,
+    ]
+    if voice:
+        sensors.append(microphones('E31 point 3: responds to voice input (heise)'))
+    # Gen 2/V2.5: 28 body + 12 hand actuators -> 66 encoders (33 pairs); Gen 3: 28 body + 22 active DoF/hand (50 motors).
+    enc_pairs = 33 if hand_motors == 12 else 50
+    return block(
+        f'Tesla Optimus {name}', 'Tesla', height, kg,
+        f'TSL, E2026-OPT (Tesla AI Day 2022 & Gen 2/3 specs: 14 rotary + 14 linear IPRS, 52 V 2.3 kWh, '
+        f'{hand_motors} hand actuators), E2026-IPRS, HG',
+        ((kg - 1, kg, kg + 1), 'S', f'HG "{kg:g}" (the register); ± 1 kg'),
+        OPTIMUS_ROTARY_JOINTS, joints_stated=enc_pairs,
+        joint_sources='E2026-OPT: 14 rotary strain-wave body joints (4x 180 Nm, 6x 110 Nm, 4x 20 Nm; NSK/Harmonic '
+                      '<=1.0 kg at 110 Nm, half to 1.5 times, E)',
+        **voltage_capacity(52, 'E2026-OPT: Tesla AI Day 2022 "52 V"', round(2300 / 52, 4),
+                           'E2026-OPT "2.3 kWh" (52 V x 44.23 Ah)', label='S, E'),
+        cells=('S, E', 'NMC cylindrical: E2026-OPT 2170/4680 high-Ni cylindrical cells in 2.3 kWh torso pack'),
+        boards=[
+            ('Computer board, Tesla FSD dual-SoC', 1, 'Boards', 'Torso', (250, 325, 400), 'ITC', 'S, E',
+             'E2026-OPT: Tesla FSD dual-SoC autonomy computer (250-400 cm2 high-layer HDI board)'),
+            ('Driver board, linear actuator', 14, 'In the joints', 'Legs 8, Arms 6', DRIVER_BOARD_AREA, 'PE_HVS', 'W, E',
+             'E2026-OPT: 14 linear IPRS actuator motor drivers (as the G1 weighed small joint driver board)'),
+            ('Hand driver board', 2, 'Arms', 'Arms', POWER, 'PE_HVS', 'E',
+             'E2026-OPT: multi-channel hand actuator driver PCBs (one per hand/forearm)'),
+            POWER_BOARD,
+        ],
+        parts=[
+            (LINEAR_IPRS_HEAVY, 4, 'Knees', 'Legs', estimate(1.30), None, None, 'E',
+             'E2026-OPT, E2026-IPRS: 4x 8,000 N linear IPRS actuators (2 hip pitch, 2 knee); shares in Shares'),
+            (LINEAR_IPRS_MEDIUM, 6, 'Ankles', 'Legs 4, Arms 2', estimate(0.80), None, None, 'E',
+             'E2026-OPT, E2026-IPRS: 6x 3,900 N linear IPRS actuators (4 ankle, 2 elbow; NSK <=0.9 kg); shares in Shares'),
+            (LINEAR_IPRS_LIGHT, 4, 'Arms', 'Arms', estimate(0.35), None, None, 'E',
+             'E2026-OPT, E2026-IPRS: 4x 500 N linear IPRS actuators (4 wrist pitch/roll); shares in Shares'),
+            (HAND_CORELESS_PART, hand_motors, 'Arms', 'Arms', estimate(0.015), None, None, 'E',
+             f'E2026-OPT: {hand_motors} miniature coreless hand actuators (11 g) + metal tendons (4 g); shares in Shares'),
+            (HAND_STRUCTURE_PART, 2, 'Arms', 'Arms', estimate(0.36), None, None, 'E',
+             'E2026-OPT: two dexterous hand palm/finger structures (Inspire RH56DFX 540 g less coreless motors)'),
+        ],
+        sensors=sensors, cables=cables_by_height(height), screws=screws(kg),
+        shell=('Shell: plastics', 'not stated; plastics, 11.5 % of the robot (E7.5 point 10)'),
+        frame=('Frame', 'Aluminium alloys', 'not stated; aluminium, the remainder (E7.5 point 10)'))
+
+
+TESLA_OPTIMUS_GEN_3 = tesla_optimus('Gen 3', 1.80, 52, hand_motors=50)
+TESLA_OPTIMUS_GEN_2 = tesla_optimus('Gen 2', 1.73, 56, hand_motors=12)
+TESLA_OPTIMUS_V2_5 = tesla_optimus('V2.5', 1.765, 55, hand_motors=12, voice=True)
 
 
 def from_the_register(name: str, maker: str, height: float, kg: float, dof: int, why: str) -> dict:
@@ -1367,8 +1430,8 @@ def hands(joints_each: int) -> tuple:
 # Sensors of a robot's base (E9.6 point 10): its LiDAR, depth cameras and cameras of no named model as type 1's, its
 # ultrasonic sensors as the car list's "ultrasonic sensor".
 def base_lidar(source: str, count: int = 1) -> tuple:
-    return ('LiDAR in the base (not named)', count, 'Wheeled base', 'Base', None, 'S',
-            f"{source}; as type 1's LiDAR of no named model (E9.6 point 10)", LIDAR)
+    return ('LiDAR in the base (not named)', count, 'Wheeled base', 'Base', LIDAR_G, 'E',
+            f"{source}; 265 g mode (Hesai JT128 / Livox Mid-360), half to 1.5 times (E2026-SENS)", LIDAR)
 
 
 def base_depth_camera(source: str, count: int = 1) -> tuple:
@@ -1631,7 +1694,7 @@ CASBOT_W1 = wheeled(
     'CASBOT W1', 'CASBOT', 2.10, 260, ((259, 260, 261), 'S', 'CAS "重量约260kg"; ± 1 kg'), 17,
     sources='CAS (CASBOT: arms 7 × 2, neck 2, waist 1, lift 1, "2+4，两轮差速"); E9.1', driven=2, caster_count=4,
     lift=True, added=(grippers('Gripper (CASBOT)', label='S'),), computer='Computer board, Intel i9',
-    **voltage_capacity(48, 'CAS "电池电压 48v"', 25, 'CAS "电池容量 48V/25Ah"'), cell_recipe='LFP cylindrical',
+    **voltage_capacity(48, 'CAS "电池电压 48v"', 25, 'CAS "电池容量 48V/25Ah"'), cell_recipe='LFP modern',
     cells=('S', 'LFP cylindrical: CAS "电池类型 磷酸铁锂"; the cell format E (E9.6 point 8)'),
     boards=[intel('Intel i9', 'CAS "工控机（i9 cpu+4060显卡）"'),
             ('Graphics board, NVIDIA RTX 4060', 1, 'Boards', 'Torso', COMPUTER, 'ITC', 'E',

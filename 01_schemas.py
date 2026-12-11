@@ -356,10 +356,15 @@ ROW_HEADINGS = ['Robot type', 'Material name in the workbook', 'Shared material'
 RECIPE_LABELS = {'S': 'from a source read', 'E': 'an estimate'}
 # The standard atomic weight of every element the recipes name, g/mol: IUPAC, Commission on Isotopic Abundances and
 # Atomic Weights, "Abridged Standard Atomic Weights 2024", https://www.ciaaw.org/abridged-atomic-weights.htm.
-ATOMIC_MASS = {'H': 1.0080, 'Li': 6.94, 'B': 10.81, 'C': 12.011, 'N': 14.007, 'O': 15.999, 'F': 18.998,
-               'Na': 22.990, 'Mg': 24.305, 'Al': 26.982, 'Si': 28.085, 'P': 30.974, 'S': 32.06, 'Ca': 40.078,
-               'Ti': 47.867, 'Cr': 51.996, 'Mn': 54.938, 'Fe': 55.845, 'Co': 58.933, 'Ni': 58.693, 'Cu': 63.546,
-               'Zn': 65.38, 'Sn': 118.71, 'Pb': 207.2, 'V': 50.942, 'Mo': 95.95}
+ATOMIC_MASS = {
+    'H': 1.0080, 'Li': 6.94, 'B': 10.81, 'C': 12.011, 'N': 14.007, 'O': 15.999, 'F': 18.998,
+    'Na': 22.990, 'Mg': 24.305, 'Al': 26.982, 'Si': 28.085, 'P': 30.974, 'S': 32.06, 'Ca': 40.078,
+    'Ti': 47.867, 'V': 50.942, 'Cr': 51.996, 'Mn': 54.938, 'Fe': 55.845, 'Co': 58.933, 'Ni': 58.693,
+    'Cu': 63.546, 'Zn': 65.38, 'Ga': 69.723, 'Ge': 72.630, 'Br': 79.904, 'Sr': 87.62, 'Nb': 92.906,
+    'Mo': 95.95, 'Ru': 101.07, 'Pd': 106.42, 'Ag': 107.87, 'In': 114.82, 'Sn': 118.71, 'Sb': 121.76,
+    'Ba': 137.33, 'Pr': 140.91, 'Nd': 144.24, 'Tb': 158.93, 'Dy': 162.50, 'Ta': 180.95, 'Re': 186.21,
+    'Pt': 195.08, 'Au': 196.97, 'Pb': 207.2,
+}
 
 # How the workbook marks the evidence of each row: the label in the column 'Evidence' and the fill colour
 # of the row (its colour key, row 4 of 'Components & Materials': no fill, light yellow, light orange). The
@@ -2408,20 +2413,16 @@ def hydraulic_faults(apart: PartsTakenApart, robot: str, where: str) -> list[Fau
     return faults
 
 
-# The sheets of the sibling projects' files and the columns read from them (step 4 of the plan): each read where it
-# lies, never written. The metals a car board category must hold for type 1's boards, each its mg per cm2 of board:
-# all those of the car board file but copper, whose share of a board's mass is that of the measured boards (EVIDENCE.md
-# E2.8b: the car copper did not fit the G1's weighed board). Aluminium, zinc, iron and lead since 2026-10-29 ("Yes,
-# build them", point 3a): at 0.56 g/cm2 Al 0.3 to 1.1 %, Fe 0.45 to 0.7 %, Zn 0.02 to 0.05 %, Pb 0.04 to 0.09 % of a
-# board, as lead-free boards.
-SIBLING_SHEETS = {'vehicle_pcb_composition': 'PCPComposition', 'vehicle_sensor_composition': 'Sensor Details',
-                  'data_center_element_composition': 'BoardsAndComponents',
-                  'traction_motor_magnets': 'PermanentMagnetNdFeB'}
-BOARD_METALS = ('Au', 'Ag', 'Pd', 'Sn', 'Ni', 'Al', 'Zn', 'Fe', 'Pb')
+# Local self-contained RAWCLICMaterials reference workbook (`data.rawclic_materials`, Dec 2026) and public USGS
+# reference data (`data.element_reference`, `data.usgs_commodities`), replacing former iCloud sibling dependencies
+# (R2 / R4 / R8, 2026-12-11; CLAUDE.md §6).
+RAWCLIC_SHEETS = ('PCBElectronics', 'PCBArchetypes', 'SensorMapping', 'PermanentMagnets', 'GBD_Parameters',
+                  'CableTypes', 'SemiconductorUpstream')
+BOARD_METALS = ('Cu', 'Au', 'Ag', 'Pd', 'Sn', 'Ni', 'Ta', 'Al', 'Zn', 'Fe', 'Pb', 'Ba', 'Sb', 'Br', 'Si', 'P')
 
 
 def sibling_rows(path: str, sheet: str) -> list[dict]:
-    """The rows of a sibling project's sheet as dicts by heading; read only."""
+    """The rows of a reference workbook sheet as dicts by heading; read only."""
     book = load_workbook(path, read_only=True, data_only=True)
     rows = list(book[sheet].iter_rows(values_only=True))
     book.close()
@@ -2429,76 +2430,124 @@ def sibling_rows(path: str, sheet: str) -> list[dict]:
     return [dict(zip(header, r)) for r in rows[1:] if any(v is not None for v in r)]
 
 
-def check_sibling_data(apart: PartsTakenApart, params: Params) -> list[Fault]:
-    """Whether the sibling projects' files hold what the robots of type 1 taken apart name: every car board category
-    with the metals of BOARD_METALS (RAWCLICVehicleElectronics, 04_), every car sensor type (07_), a tantalum row
-    (RAWCLICDataCenters, 04_), every magnet grade class a heat group can draw (RAWCLICVehicleTractionMotor's element
-    workbook)."""
-    faults, rows = [], {}
-    for key, sheet in SIBLING_SHEETS.items():
-        path = getattr(params.data, key)
-        on = f'data.{key}'
-        if not os.path.exists(path):
-            faults.append(Fault(on, 0, f'data.{key} names {path}, which is not there.'))
-            continue
-        try:
-            rows[key] = sibling_rows(path, sheet)
-        except KeyError:
-            faults.append(Fault(on, 0, f"data.{key}: {os.path.basename(path)} has no sheet '{sheet}'."))
-    if 'vehicle_pcb_composition' in rows:
-        held = {}
-        for r in rows['vehicle_pcb_composition']:
-            held.setdefault(text(r.get('PCBCategory')), set()).add(text(r.get('Element')))
-        for b in apart.boards:
-            if b.category not in held:
-                pcb = os.path.basename(params.data.vehicle_pcb_composition)
-                faults.append(Fault('Boards', b.row, f"{b.robot}, {b.name}: the car board category '{b.category}' is "
-                                                     f'not in {pcb}.'))
-            elif set(BOARD_METALS) - held[b.category]:
-                lacking = ', '.join(sorted(set(BOARD_METALS) - held[b.category]))
-                faults.append(Fault('Boards', b.row, f"{b.robot}, {b.name}: the car board category '{b.category}' "
-                                                     f'has no {lacking}.'))
-    if 'vehicle_sensor_composition' in rows:
-        types = {text(r.get('SensorType')) for r in rows['vehicle_sensor_composition']}
-        for row, sensor, car_type, _ in apart.elements:
-            if car_type not in types:
-                where = os.path.basename(params.data.vehicle_sensor_composition)
-                faults.append(Fault('SensorElements', row, f"{sensor}: the car sensor type '{car_type}' is not in "
-                                                           f'{where}.'))
-    if 'data_center_element_composition' in rows:
-        tantalum = [r for r in rows['data_center_element_composition'] if text(r.get('Element')) == 'Ta']
-        values = tuple(number(tantalum[0].get(k)) for k in ('Min', 'Mode', 'Max')) if tantalum else None
-        if values is None or None in values or not 0 <= values[0] <= values[1] <= values[2]:
-            faults.append(Fault('data.data_center_element_composition', 0, 'no Ta row with min, mode and max in order '
-                                                                            'in its sheet BoardsAndComponents.'))
-    path = params.data.traction_motor_steels
-    if not os.path.exists(path):
-        faults.append(Fault('data.traction_motor_steels', 0, f'data.traction_motor_steels names {path}, which is not '
-                                                             'there.'))
+def check_local_material_data(apart: PartsTakenApart, params: Params) -> list[Fault]:
+    """Validate that the local public RAWCLICMaterials workbook (`data.rawclic_materials`), `data.element_reference`,
+    and `data.usgs_commodities` hold every board class, sensor element type, and NdFeB magnet temperature class used
+    by `apart`, with valid min/mode/max and Low <= High bounds (zero iCloud dependencies; R2 / R4 / R8)."""
+    faults = []
+    mat_path = absolute(params.data.rawclic_materials)
+    on_mat = 'data.rawclic_materials'
+    if not os.path.exists(mat_path):
+        faults.append(Fault(on_mat, 0, f'{on_mat} names {params.data.rawclic_materials}, which is not there.'))
+        sheets_data = {}
     else:
-        for sheet in STEEL_SHEETS:
+        sheets_data = {}
+        for sheet in RAWCLIC_SHEETS:
             try:
-                sibling_rows(path, sheet)
+                sheets_data[sheet] = sibling_rows(mat_path, sheet)
             except KeyError:
-                faults.append(Fault('data.traction_motor_steels', 0,
-                                    f"data.traction_motor_steels: {os.path.basename(path)} has no sheet '{sheet}'."))
-    if 'traction_motor_magnets' in rows:
-        # One fault per grade class a heat group can draw that is missing, naming the groups (a class is shared).
-        classes = {text(r.get('TempClass')) for r in rows['traction_motor_magnets']}
+                faults.append(Fault(on_mat, 0, f"{on_mat}: {os.path.basename(mat_path)} has no sheet '{sheet}'."))
+
+    pcb_cats = {}
+    if 'PCBElectronics' in sheets_data:
+        for idx_r, r in enumerate(sheets_data['PCBElectronics'], start=2):
+            cat = text(r.get('Category'))
+            if cat:
+                pcb_cats[cat] = r
+            for el in BOARD_METALS:
+                lo, hi = number(r.get(f'{el}_Low_wtPct')), number(r.get(f'{el}_High_wtPct'))
+                if lo is not None and hi is not None and (lo < 0 or lo > hi):
+                    faults.append(Fault('PCBElectronics', idx_r, f"{cat}, {el}: Low ({lo}) > High ({hi}) or < 0."))
+
+    if 'PCBArchetypes' in sheets_data:
+        archetypes = {}
+        for idx_r, r in enumerate(sheets_data['PCBArchetypes'], start=2):
+            bc = text(r.get('BoardClass'))
+            if not bc:
+                continue
+            archetypes[bc] = r
+            for col in ('RAWCLIC_Category_1', 'RAWCLIC_Category_2'):
+                cat = text(r.get(col))
+                if cat and pcb_cats and cat not in pcb_cats:
+                    faults.append(Fault('PCBArchetypes', idx_r, f"{bc}: category '{cat}' is not in PCBElectronics."))
+            lo, mo, hi = (number(r.get(k)) for k in ('ArealMass_Min_g_cm2', 'ArealMass_Mode_g_cm2',
+                                                     'ArealMass_Max_g_cm2'))
+            if None in (lo, mo, hi) or not 0 < lo <= mo <= hi:
+                faults.append(Fault('PCBArchetypes', idx_r, f'{bc}: invalid areal mass ({lo}, {mo}, {hi}).'))
+        for b in apart.boards:
+            if b.category not in archetypes:
+                faults.append(Fault('Boards', b.row, f"{b.robot}, {b.name}: the board category '{b.category}' is "
+                                                     f'not in PCBArchetypes of {os.path.basename(mat_path)}.'))
+
+    if 'SensorMapping' in sheets_data:
+        smap = {}
+        for idx_r, r in enumerate(sheets_data['SensorMapping'], start=2):
+            st = text(r.get('SensorType'))
+            if not st:
+                continue
+            smap[st] = r
+            cat = text(r.get('RAWCLIC_Category'))
+            if pcb_cats and cat not in pcb_cats:
+                faults.append(Fault('SensorMapping', idx_r, f"{st}: category '{cat}' is not in PCBElectronics."))
+            lo, mo, hi = (number(r.get(k)) for k in ('Mass_Min_g', 'Mass_Mode_g', 'Mass_Max_g'))
+            if None in (lo, mo, hi) or not 0 < lo <= mo <= hi:
+                faults.append(Fault('SensorMapping', idx_r, f'{st}: invalid mass ({lo}, {mo}, {hi}).'))
+        for row, sensor, car_type, _ in apart.elements:
+            if car_type not in smap:
+                faults.append(Fault('SensorElements', row, f"{sensor}: the sensor type '{car_type}' is not in "
+                                                           f'SensorMapping of {os.path.basename(mat_path)}.'))
+
+    if 'PermanentMagnets' in sheets_data:
+        classes = {text(r.get('TempClass')) for r in sheets_data['PermanentMagnets']}
         missing: dict = {}
         for g in apart.grades:
             if g.klass not in classes and (g.probability or 0) > 0:
                 missing.setdefault(g.klass, []).append(g)
-        where = os.path.basename(params.data.traction_motor_magnets)
+        where = os.path.basename(mat_path)
         for klass, grades in missing.items():
             used_by = ', '.join(g.group for g in grades)
             faults.append(Fault('MagnetGrades', grades[0].row, f"the magnet grade class '{klass}' is not in {where}; "
                                                                f'drawn by {used_by}.'))
-        for p in apart.parts:   # the classes parts of magnets name (point 4)
-            if p.material == MAGNET_MATERIAL and p.grade and p.grade not in classes:
-                faults.append(Fault('Parts', p.row, f"{p.robot}, {p.name}: the magnet grade class '{p.grade}' is not "
-                                                    f'in {where}.'))
+        for p in apart.parts:
+            if p.material == MAGNET_MATERIAL and p.grade:
+                for g_alt in alternatives(p.grade):
+                    if g_alt not in classes:
+                        faults.append(Fault('Parts', p.row, f"{p.robot}, {p.name}: the magnet grade class '{g_alt}' "
+                                                            f'is not in {where}.'))
+        for s in apart.shares:
+            if s.material == MAGNET_MATERIAL and s.grade:
+                for g_alt in alternatives(s.grade):
+                    if g_alt not in classes:
+                        faults.append(Fault('Shares', s.row, f"{s.item}: the magnet grade class '{g_alt}' is not in "
+                                                             f'{where}.'))
+
+    if 'GBD_Parameters' in sheets_data:
+        for idx_r, r in enumerate(sheets_data['GBD_Parameters'], start=2):
+            lo, mo, hi = (number(r.get(k)) for k in ('Min', 'Mode', 'Max'))
+            if None in (lo, mo, hi) or not lo <= mo <= hi:
+                faults.append(Fault('GBD_Parameters', idx_r, f"{r.get('Parameter')}: invalid bounds ({lo}, {mo}, {hi})."))
+
+    ref_path = absolute(params.data.element_reference)
+    if not os.path.exists(ref_path):
+        faults.append(Fault('data.element_reference', 0, f'data.element_reference names {params.data.element_reference}, '
+                                                         'which is not there.'))
+    else:
+        try:
+            ref_rows = sibling_rows(ref_path, 'ElementReference')
+            if not ref_rows:
+                faults.append(Fault('data.element_reference', 0, 'ElementReference sheet is empty.'))
+        except KeyError:
+            faults.append(Fault('data.element_reference', 0, "element_reference.xlsx has no sheet 'ElementReference'."))
+
+    usgs_path = absolute(params.data.usgs_commodities)
+    if not os.path.exists(usgs_path):
+        faults.append(Fault('data.usgs_commodities', 0, f'data.usgs_commodities names {params.data.usgs_commodities}, '
+                                                        'which is not there.'))
     return faults
+
+
+# Backwards-compatible alias for tests/callers importing check_sibling_data.
+check_sibling_data = check_local_material_data
 
 
 # The steels of RAWCLICVehicleTractionMotor's element workbook (`data.traction_motor_steels`), read where they lie:
@@ -2547,30 +2596,18 @@ def sibling_steels(path: str) -> dict:
 
 
 def check_grades(apart: PartsTakenApart, recipes: ElementRecipes, params: Params) -> list[Fault]:
-    """Whether every grade the parts file names can be drawn: a part or component of steel or titanium has a grade,
-    a copper part may, a part of magnets on the sheet Parts may name its grade class, no other has one; every grade
-    ('A or B': each) is a recipe of the element recipes or a steel of the sibling's element workbook, and such a steel
-    has its minimum at most its maximum for every element and a remainder."""
+    """Whether every grade the parts file names can be drawn: a part or component of steel, stainless steel, electrical
+    steel, titanium, brass or nickel has a grade; a part of magnets on Parts/Shares may name its grade class; battery
+    cells may name a cell recipe; every alloy grade ('A or B': each) is a recipe in local element_recipes.xlsx."""
     faults = []
     known = {i.recipe for i in recipes.items}
-    path = params.data.traction_motor_steels
-    steels = {}
-    if os.path.exists(path):
-        try:
-            steels = sibling_steels(path)
-        except KeyError:
-            pass   # check_sibling_data reports the missing sheet
     rows = ([('JointParts', c.row, c.name, c.material, c.grade) for c in apart.joint_parts]
             + [('Parts', p.row, f'{p.robot}, {p.name}', p.material, p.grade) for p in apart.parts]
             + [('Shares', s.row, f'{s.item}, {s.material}', s.material, s.grade) for s in apart.shares])
-    used = set()
     parts = {p.name for p in apart.parts}
     for sheet, row, what, material, grade in rows:
         materials = alternatives(material)
         if material == MAGNET_MATERIAL and grade:
-            # A part of magnets outside the joints names its grade class, on the sheet Parts or in the shares of a part
-            # of Parts (EVIDENCE.md E27.7: a hydraulic power unit's motor, Neo1's actuators' small motors), 'A or B'
-            # each as often; a joint's magnets take its heat group's.
             of_a_part = sheet == 'Parts' or (sheet == 'Shares' and what.rsplit(', ', 1)[0] in parts)
             if not of_a_part or any(g not in MAGNET_CLASSES for g in alternatives(grade)):
                 classes = ', '.join(MAGNET_CLASSES)
@@ -2579,8 +2616,6 @@ def check_grades(apart: PartsTakenApart, recipes: ElementRecipes, params: Params
                                                 f"group's, not '{grade}'."))
             continue
         if material == CELL_MATERIAL and grade:
-            # Battery cells may name their recipe where it is not the NMC cells' (the CASBOT W1's LFP, EVIDENCE.md E9.7
-            # point 5): a recipe of the element recipes that cells of its sheet Cells follow.
             if sheet != 'Parts' or grade not in {c.recipe for c in recipes.cells.values()}:
                 faults.append(Fault(sheet, row, f"{what}: battery cells may name the recipe of cells of the sheet "
                                                 f"Cells, on the sheet Parts only, not '{grade}'."))
@@ -2592,22 +2627,70 @@ def check_grades(apart: PartsTakenApart, recipes: ElementRecipes, params: Params
             faults.append(Fault(sheet, row, f"{what}: the grade '{grade}' is for {', '.join(GRADED).lower()}, not "
                                             f"for '{material or 'its shares'}'."))
         for g in alternatives(grade):
-            used.add(g)
-            if g not in known and g not in steels:
-                faults.append(Fault(sheet, row, f"{what}: the grade '{g}' is neither a recipe of "
-                                                f'{os.path.basename(params.data.element_recipes)} nor a steel of '
-                                                f'{os.path.basename(path)}.'))
+            if g not in known:
+                faults.append(Fault(sheet, row, f"{what}: the grade '{g}' is not a recipe of "
+                                                f'{os.path.basename(params.data.element_recipes)}.'))
     for recipe in BOARD_REST_RECIPES:   # the rest of the boards (point 3b)
         if recipe not in known:
             faults.append(Fault('data.element_recipes', 0, f"the recipe '{recipe}' of the boards' rest is not in "
                                                            f'{os.path.basename(params.data.element_recipes)}.'))
-    for g in sorted(used & set(steels) - known):
-        elements, remainder = steels[g]
-        bad = [e for e, (low, high) in elements.items() if low is None or high is None or not 0 <= low <= high]
-        if bad or not remainder:
-            faults.append(Fault('data.traction_motor_steels', 0, f"the steel '{g}': "
-                                + (f"min and max not in order for {', '.join(bad)}" if bad else 'no remainder')
-                                + '.'))
+    return faults
+
+
+def check_encoder_joint_consistency(apart: PartsTakenApart) -> list[Fault]:
+    """Cross-check every non-template robot's encoder count against its electric actuator count (B10: catches
+    stale template joints_stated mismatches such as PAL REEM-C 136/30 and AgiBot X2 Ultra 60/31)."""
+    faults = []
+    where = apart.source + ': Sensors'
+    for robot in apart.robots:
+        r_joints = [j for j in apart.joints if j.robot == robot]
+        if not r_joints or any(j.share is not None for j in r_joints):
+            continue
+        enc_rows = [s for s in apart.sensors if s.robot == robot and s.name == 'Encoder' and s.count is not None]
+        if not enc_rows:
+            continue
+        encoders = sum(int(s.count) for s in enc_rows)
+        rotary_n = sum(j.count for j in r_joints)
+        r_parts = [p for p in apart.parts if p.robot == robot]
+        extra_act = sum(int(p.count) for p in r_parts if p.count is not None and (
+            p.name.startswith('Linear actuator') or p.name == 'Hand coreless motors and tendons'))
+        total_act = rotary_n + extra_act
+        if extra_act == 0:
+            if encoders != 2 * rotary_n:
+                faults.append(Fault(where, enc_rows[0].row,
+                                    f'{robot}: {encoders} encoders for {rotary_n} electric joints (expected '
+                                    f'{2 * rotary_n}, 2 per joint).'))
+        else:
+            ratio = encoders / max(total_act, 1)
+            if not 1.0 <= ratio <= 2.5:
+                faults.append(Fault(where, enc_rows[0].row,
+                                    f'{robot}: {encoders} encoders for {total_act} actuators (ratio {ratio:.2f} '
+                                    'outside [1.0, 2.5]).'))
+    return faults
+
+
+def check_register_pta_mass(register: list, aparts: dict, params: Params, tolerance_kg: float = 0.5) -> list[Fault]:
+    """Cross-check every taken-apart robot's register mode mass against the mean of its versions' 'Robot mass, with
+    battery' mode across all parts_taken_apart.xlsx files (R1 / B10)."""
+    faults = []
+    where = os.path.basename(params.data.register) + ': ' + REGISTER_SHEET
+    pta_modes = {}
+    for apart in aparts.values():
+        for robot, own in apart.constants.items():
+            if robot != ALL_ROBOTS and 'Robot mass, with battery' in own:
+                pta_modes[robot] = own['Robot mass, with battery'][1][1]
+    for r in register:
+        if not r.taken_apart or None in r.mass:
+            continue
+        vers = versions(r.taken_apart)
+        found = [pta_modes[v] for v in vers if v in pta_modes]
+        if not found:
+            continue
+        mean_pta = sum(found) / len(found)
+        if abs(r.mass[1] - mean_pta) > tolerance_kg:
+            faults.append(Fault(where, r.row,
+                                f'{r.number} {r.name}: register mass mode ({r.mass[1]:g} kg) differs from '
+                                f'parts_taken_apart.xlsx mean ({mean_pta:g} kg) by more than {tolerance_kg:g} kg.'))
     return faults
 
 
@@ -2620,7 +2703,9 @@ def check_grades(apart: PartsTakenApart, recipes: ElementRecipes, params: Params
 REGISTER_SHEET = 'Robots'
 REGISTER_HEADINGS = ['Number', 'Robot', 'Maker', 'Country', 'Status', 'Height (cm)', 'Mass (kg), stated',
                      'Mass min (kg)', 'Mass mode (kg)', 'Mass max (kg)', 'Mass basis', 'Types', 'Form', 'Entry',
-                     'Taken apart as', 'Decided in', 'Source']
+                     'Taken apart as', 'Decided in', 'Source', 'Commercial tier', 'Fleet prior weight']
+COMMERCIAL_TIERS = ('commercial', 'early_commercial', 'prototype', 'heavy_wheeled_gt200kg', 'excluded_fleet',
+                    'not_in_run')
 # How a robot moves, as read (EVIDENCE.md E4.1 to E4.10); the last six are the forms of robots not assigned, or one
 # moving by its arms (HELIOS) or a ball (Mirokaï).
 REGISTER_FORMS = ('legs', 'wheels', 'legs or wheels', 'no wheels named', 'not stated', 'an upper body', 'two arms',
@@ -2675,6 +2760,8 @@ class RegisterRobot:
     taken_apart: str         # its name in its type's parts file, where it is taken apart ('; ' between versions)
     cells: tuple = ()        # every cell of its row under REGISTER_HEADINGS, as read (a type's sheet against Robots)
     in_run: str = ''         # in a robot type's sheet: what 02's run does with it; '' in the sheet Robots
+    commercial_tier: str = ''        # commercial, early_commercial, prototype, heavy_wheeled_gt200kg, excluded_fleet, not_in_run
+    fleet_prior_weight: float | None = None   # Dirichlet fleet-average prior weight in [0, 1]
 
 
 def read_robots(path: str, name: str, headings: list) -> list[RegisterRobot]:
@@ -2703,7 +2790,10 @@ def read_robots(path: str, name: str, headings: list) -> list[RegisterRobot]:
                                     types_text=written, form=text(v[at['Form']]), entry=text(v[at['Entry']]),
                                     taken_apart=text(v[at['Taken apart as']]),
                                     cells=tuple(v[:len(REGISTER_HEADINGS)]),
-                                    in_run=text(v[at[IN_RUN]]) if IN_RUN in at else ''))
+                                    in_run=text(v[at[IN_RUN]]) if IN_RUN in at else '',
+                                    commercial_tier=text(v[at['Commercial tier']]) if 'Commercial tier' in at else '',
+                                    fleet_prior_weight=(number(v[at['Fleet prior weight']])
+                                                        if 'Fleet prior weight' in at else None)))
     return robots
 
 
@@ -2798,6 +2888,15 @@ def check_register(register: list, params: Params, taken_apart: dict) -> list[Fa
                 if not any(name in taken_apart.get(t, ()) for t in r.types):
                     faults.append(Fault(where, r.row, f"{what}: '{name}' is not a robot of the parts file of its "
                                                       f"robot types ({r.types_text or 'none'})."))
+        if r.commercial_tier not in COMMERCIAL_TIERS:
+            faults.append(Fault(where, r.row, f"{what}: the commercial tier '{r.commercial_tier}' is not one of "
+                                              f"{', '.join(COMMERCIAL_TIERS)}."))
+        if r.fleet_prior_weight is None or not 0.0 <= r.fleet_prior_weight <= 1.0:
+            faults.append(Fault(where, r.row, f'{what}: fleet prior weight must be in [0, 1], not '
+                                              f'{r.fleet_prior_weight!r}.'))
+        elif r.commercial_tier in ('excluded_fleet', 'not_in_run') and r.fleet_prior_weight != 0.0:
+            faults.append(Fault(where, r.row, f"{what}: tier '{r.commercial_tier}' must have fleet prior weight 0, "
+                                              f'not {r.fleet_prior_weight:g}.'))
     return faults
 
 
@@ -3672,12 +3771,12 @@ TAKEN_MAGNETS, TAKEN_CELLS = 'NdFeB magnets', 'Battery cells'   # the materials 
 TAKEN_BY_NAME = {
     GROUP_JOINTS: [(r'(digital )?hydraulic .*|servo valves|actuator bodies', 'Hydraulics'),
              (r'.* fan', 'PCB'),
-             (r'motor stator|motor rotor|magnet carrier', 'Motor windings and steel'),
-             (r'gear stage \d|two small bearings', 'Gears and bearings'),
+             (r'motor stator|motor rotor|magnet carrier|hand coreless motors and tendons', 'Motor windings and steel'),
+             (r'gear stage \d|two small bearings|linear actuator', 'Gears and bearings'),
              (r'housing|two end caps|output flange|other|knee vapour chamber and copper strip|end pieces of the arms|'
-              r'fixed plastic hands|casters|lift column', 'Housings and other parts')],
+              r'fixed plastic hands|hand structure and linkage|casters|lift column', 'Housings and other parts')],
     GROUP_BATTERY: [(r'(auxiliary )?battery cells', 'Cells'), (r'battery housing', 'Housing, busbars and wires')],
-    GROUP_ELECTRONICS: [(r'.* fan|.* heat sink', 'PCB')],
+    GROUP_ELECTRONICS: [(r'.* fan|.* heat sink|thermal transfer plate', 'PCB')],
     GROUP_BODY: [(r'frame|frame and shell|lower-leg links|titanium|titanium alloy parts|stainless 17-4ph shafts and crosses',
             'Frame'),
            (r'shell|shell and torso plastic parts|rubber feet and handle|sensor shield|magnets in the covers|'
@@ -4400,8 +4499,8 @@ def overview_flow(register: list | None, aparts: dict | None, params: Params):
         ('The robot types part by part', "each robot type's robots with a mass, each from its own parts; from the "
                                          "makers' sources, a builder per type", 'his'),
         ('The element recipes', 'what each material is made of, element by element', 'his'),
-        ('The sibling projects', 'car boards and sensors, motor magnets and steels, the AI data centres; world '
-                                 'production and reserves', 'sibling'),
+        ('Local references', 'RAWCLICMaterials (PCBs, sensors, NdFeB/GBD, cables), USGS 2026 and data centres (08)',
+         'sibling'),
     ]
     stages = [(title, words.format(draws=f'{params.composition.draws:,}')) for _, title, words in STAGES]
     # What each stage writes, by the stage that writes it (its place in STAGES): 02 the draws and its pages, 03 its,
@@ -5138,7 +5237,9 @@ def main() -> int:
                 continue
             try:
                 apart = read_parts_taken_apart(parts_path(params, category))
-                faults += check_parts_taken_apart(apart, lists, params) + check_sibling_data(apart, params)
+                faults += (check_parts_taken_apart(apart, lists, params)
+                           + check_local_material_data(apart, params)
+                           + check_encoder_joint_consistency(apart))
                 if recipes is not None:
                     faults += check_grades(apart, recipes, params)
                 aparts[category.number] = apart
@@ -5155,7 +5256,9 @@ def main() -> int:
     # The register against the robots taken apart and the outliers of the setting; then each of its sheets Type n.
     if register is not None:
         named = {number: list(a.robots) for number, a in aparts.items()}
-        faults += check_register(register, params, named) + check_outliers(register, params)
+        faults += (check_register(register, params, named)
+                   + check_outliers(register, params)
+                   + check_register_pta_mass(register, aparts, params))
         try:
             faults += check_type_sheets(absolute(params.data.register), register, params, named)
         except WorkbookError as error:

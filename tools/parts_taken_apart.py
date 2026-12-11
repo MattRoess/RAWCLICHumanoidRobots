@@ -189,12 +189,13 @@ SHARES_ROWS = [
      'The winding: measured car traction motors 23-29 % (Drexler 2025), car auxiliary motors 27 / 36 / 45 %; '
      'E2.10; Matthias: "Yes use this numberrs"'),
     ('Motor stator', 'Plastics', None, 0.02, 0.05, 0.1, None, 'E', "The winding's coating: E2.8"),
-    ('Motor stator', 'Electrical steel', 'M19 or M27', None, None, None, 'Yes', 'E',
-     'The electrical steel: Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8); its grade E5.18'),
+    ('Motor stator', 'Electrical steel', 'M19 or M27 or M250', None, None, None, 'Yes', 'E',
+     'The electrical steel: Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8); its grade E5.18; M250 '
+     'added from RAWCLICMaterials FeAlloys (E2026-RM)'),
     ('Motor rotor', 'NdFeB magnets', None, 0.45, 0.9, 1, None, 'E',
      'T1 calls it "磁钢"; Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8)'),
-    ('Motor rotor', 'Electrical steel', 'M19 or M27', None, None, None, 'Yes', 'E',
-     'Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8); its grade E5.18'),
+    ('Motor rotor', 'Steel', '1010', None, None, None, 'Yes', 'E',
+     'Rotor yoke: solid low-carbon steel (10# / AISI 1010, E2026-S14), replacing laminated electrical steel'),
     ('Magnet carrier', 'Plastics', None, 0.05, 0.15, 0.3, None, 'E', 'The plastic bearing: T1 "铝+塑料轴承"'),
     ('Magnet carrier', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
      'Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8)'),
@@ -239,6 +240,36 @@ SHARES_ROWS = [
      'The cell holders, insulation and tape: E5.19 point 1'),
     ('Battery housing (aluminium), busbars and wires', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
      'The housing: "Aluminum Alloy" (EngineAI, the PM01; E5.6, E5.19 point 1)'),
+    ('Battery housing (steel and aluminium), busbars and wires', 'Nickel', 'Nickel strip', 0.01, 0.03, 0.06, None, 'E',
+     'The nickel strips between the cells, counted with the copper (E5.19 point 1)'),
+    ('Battery housing (steel and aluminium), busbars and wires', 'Copper', None, 0.05, 0.1, 0.15, None, 'E',
+     'The copper wires and busbars: E5.19 point 1'),
+    ('Battery housing (steel and aluminium), busbars and wires', 'Plastics', None, 0.05, 0.1, 0.2, None, 'E',
+     'The cell holders, insulation and tape: E5.19 point 1'),
+    ('Battery housing (steel and aluminium), busbars and wires', 'Steel', 'DC01', 0.15, 0.3, 0.45, None, 'E',
+     'Stamped low-carbon steel battery cover/shield (Figure 03; E2026-F03)'),
+    ('Battery housing (steel and aluminium), busbars and wires', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
+     'Die-cast aluminium structural pack housing, the remainder (Figure 03; E2026-F03)'),
+    ('Thermal transfer plate (AGX Orin/Thor)', 'Copper', None, 0.06, 0.12, 0.18, None, 'E',
+     'Embedded copper heat pipe inside the AGX Orin/Thor thermal transfer plate (E2026-NV)'),
+    ('Thermal transfer plate (AGX Orin/Thor)', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
+     'Machined aluminium thermal transfer plate, the remainder (NVIDIA DS-10662-001; E2026-NV)'),
+    ('Hand coreless motors and tendons', 'Copper', None, 0.15, 0.30, 0.45, None, 'E',
+     'Coreless self-supporting copper coil winding (maxon DCX 10 L / miniature BLDC class; E2026-OPT)'),
+    ('Hand coreless motors and tendons', 'NdFeB magnets', 'H or SH', 0.10, 0.20, 0.30, None, 'E',
+     'Internal cylindrical NdFeB rotor magnet (H or SH class; E2026-OPT)'),
+    ('Hand coreless motors and tendons', 'Plastics', None, 0.025, 0.05, 0.075, None, 'E',
+     'End cap, commutator/sensor holder and lead insulation (E2026-OPT)'),
+    ('Hand coreless motors and tendons', 'Stainless steel', '316L', None, None, None, 'Yes', 'E',
+     'Motor sleeve, shaft and braided metal finger tendons, the remainder (E2026-OPT)'),
+    ('Hand structure and linkage', 'Plastics', None, 0.15, 0.30, 0.45, None, 'E',
+     'Finger phalanges, polymer pads and cable routing (E2026-OPT)'),
+    ('Hand structure and linkage', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
+     'Palm frame and structural linkages, the remainder (E2026-OPT)'),
+    ('Frame: magnesium alloy and carbon-fibre composite', 'Magnesium alloys', None, 0.50, 0.75, 0.90, None, 'S, E',
+     'AgiBot A3/A3 Ultra structural magnesium alloy share (50/75/90 %, E2026-A3)'),
+    ('Frame: magnesium alloy and carbon-fibre composite', 'Fibre composites', None, None, None, None, 'Yes', 'E',
+     'Carbon-fibre composite structural elements, the remainder (E2026-A3)'),
     ('Frame: aluminium, with steel 45 and P20 parts', 'Steel', 'RP1 frame steel: C45 and P20', 0.1, 0.2, 0.3, None,
      'E', 'The steel parts: 28 of its 112 CNC parts are steel, 24 of steel 45 or AISI 1045 and 4 of P20 (RP1a), by '
      'count only (E5.14 point 9, E5.18)'),
@@ -286,7 +317,7 @@ OIL = f"its volume (Constants' {OIL_VOLUME}) times the oil's density (Constants'
 # The share of a motor that is copper, electrical steel and magnets: the G1's weighed small joint (JointParts: the
 # stator 94.3 g, 36 % of it copper and 5 % plastics; the rotor 42.9 g, 90 % of it magnets; the magnet carrier 16.9 g),
 # 22, 39 and 25 % of its 154.1 g (Claude's arithmetic, E27.7 point 4.4).
-MOTOR_SHARES = (('Copper', None, 0.22), ('Electrical steel', 'M19 or M27', 0.39), ('NdFeB magnets', None, 0.25))
+MOTOR_SHARES = (('Copper', None, 0.22), ('Electrical steel', 'M19 or M27 or M250', 0.39), ('NdFeB magnets', None, 0.25))
 
 
 def motor_share_rows(item: str, motor: float, magnets: str, why: str) -> list:
@@ -338,6 +369,30 @@ def hydraulic_share_rows(place: str) -> list:
     ]
 
 
+def linear_iprs_share_rows(name: str) -> list:
+    """Material shares of one inverted planetary roller-screw (IPRS) linear actuator class (E2026-IPRS)."""
+    return [
+        (name, 'Copper', None, 0.06, 0.12, 0.18, None, 'E',
+         'Integrated brushless motor stator winding (E2026-IPRS)'),
+        (name, 'NdFeB magnets', 'SH or UH', 0.035, 0.07, 0.105, None, 'E',
+         'Integrated brushless motor rotor magnets (SH or UH class; E2026-IPRS)'),
+        (name, 'Electrical steel', 'M19 or M27 or M250', 0.06, 0.12, 0.18, None, 'E',
+         'Integrated motor stator laminations (E2026-IPRS)'),
+        (name, 'Steel', '100Cr6', 0.09, 0.18, 0.27, None, 'E',
+         'Inverted planetary rollers and threaded screw shaft, HRC 58-62 bearing steel (E2026-IPRS)'),
+        (name, 'Aluminium alloys', None, 0.06, 0.12, 0.18, None, 'E',
+         'Outer housing, clevis mount and end caps (E2026-IPRS)'),
+        (name, 'Steel', '42CrMo4', None, None, None, 'Yes', 'E',
+         'Hollow internally threaded nut, structural rod and end bearings, the remainder (E2026-IPRS)'),
+    ]
+
+
+LINEAR_IPRS_NAMES = (
+    'Linear actuator, heavy 8 kN (inverted roller screw)',
+    'Linear actuator, medium 3.9 kN (inverted roller screw)',
+    'Linear actuator, light 0.5 kN (inverted roller screw)',
+)
+SHARES_ROWS += [row for name in LINEAR_IPRS_NAMES for row in linear_iprs_share_rows(name)]
 SHARES_ROWS += [row for place in PLACES for row in hydraulic_share_rows(place)]
 SHARES_ROWS += [
     # The power unit of Atlas (old) (point 4.4): as MiniHyQ's weighed pack (KHN), its pump and gearbox, its motor; the
@@ -606,6 +661,14 @@ MAGNETS_BASIS = 'Its magnets: the grade classes of its heat group, sheet MagnetG
 # aluminium where the maker says so (the PM01).
 HOUSING_MIXED = 'Battery housing, busbars and wires'
 HOUSING_ALUMINIUM = 'Battery housing (aluminium), busbars and wires'
+HOUSING_STEEL_AL = 'Battery housing (steel and aluminium), busbars and wires'
+AGX_ORIN_TTP_NAME = 'Thermal transfer plate (AGX Orin/Thor)'
+AGX_ORIN_TTP_KG = (0.223, 0.257, 0.289)
+LINEAR_IPRS_HEAVY, LINEAR_IPRS_MEDIUM, LINEAR_IPRS_LIGHT = LINEAR_IPRS_NAMES
+HAND_CORELESS_PART = 'Hand coreless motors and tendons'
+HAND_STRUCTURE_PART = 'Hand structure and linkage'
+FRAME_MG_CF = 'Frame: magnesium alloy and carbon-fibre composite'
+STATED_JOINTS_CONST = 'Stated electric joints'
 # The joints of a robot whose sources give no joint torques (E5.17 point 1): AVERAGE in its block. The text is also
 # type 1's name of what its template's rows average; another type names its own (average_joints()).
 AVERAGE = 'as batch 1 on average'
@@ -613,8 +676,8 @@ AVERAGE = 'as batch 1 on average'
 
 # The steels by their grade (EVIDENCE.md E19 point 2, agreed 2026-11-02, "Yes, agree E19"): a stainless steel and an
 # electrical steel each a material of its own; every other grade is the material Steel.
-STAINLESS_GRADES = ('17-4PH', '440C', 'Type 304')
-ELECTRICAL_GRADES = ('M19', 'M27', 'M19 or M27')
+STAINLESS_GRADES = ('17-4PH', '440C', 'Type 304', '316L')
+ELECTRICAL_GRADES = ('M19', 'M27', 'M250', 'M19 or M27', 'M19 or M27 or M250')
 
 
 def steel_of(grade: str | None) -> str:
@@ -642,20 +705,22 @@ def estimate(mode: float) -> tuple:
 # sensor elements). In type 2's builder until 2026-11-05, here since, as every type uses them (EVIDENCE.md E31).
 # The camera of a robot whose maker names it but gives no mass: as a D435 (75 g), a stereo camera too, half to 1.5
 # times (E6.8 point 8); its elements two image sensors.
-STEREO_CAMERA_G = estimate(75)
+STEREO_CAMERA_G = (37.5, 75, 133)
+LIDAR_G = estimate(265)
+FT_SIX_AXIS_G = estimate(120)
 STEREO = [('CMOS image sensor', 2)]
 
 
 def binocular(source: str, count: int = 1, name: str = 'Binocular camera') -> tuple:
-    """`count` binocular (stereo) cameras in the head: two image sensors each, a D435's mass."""
-    return (name, count, 'Head', 'Head', STEREO_CAMERA_G, 'E', f'{source}; its mass not stated: as a D435 (E7.5 point '
-                                                               '8)', STEREO)
+    """`count` binocular (stereo) cameras in the head: two image sensors each, a D435's mass (up to 133 g Gemini 335L)."""
+    return (name, count, 'Head', 'Head', STEREO_CAMERA_G, 'E', f'{source}; its mass not stated: 75 g D435 mode, '
+                                                               '133 g Orbbec Gemini 335L max (E2026-SENS)', STEREO)
 
 
 def depth_camera(source: str, count: int = 1) -> tuple:
-    """`count` depth cameras in the head, as a D435: its laser diode array, two infrared and one colour image sensor."""
+    """`count` depth cameras in the head, as a D435 to Gemini 335L (37.5/75/133 g)."""
     return ('Depth camera (not named)', count, 'Head', 'Head', STEREO_CAMERA_G, 'E',
-            f'{source}; its mass not stated: as a D435 (E7.5 point 8)', DEPTH_CAMERA)
+            f'{source}; its mass not stated: 75 g D435 mode, 133 g Orbbec Gemini 335L max (E2026-SENS)', DEPTH_CAMERA)
 
 
 def camera(name: str, count: int, kind: str, source: str) -> tuple:
@@ -666,9 +731,9 @@ def camera(name: str, count: int, kind: str, source: str) -> tuple:
 
 
 def lidar(source: str) -> tuple:
-    """A 3D LiDAR in the head, as type 1's of no named model (the Mid-360's elements)."""
-    return ('LiDAR, 3D (not named)', 1, 'Head', 'Head', None, 'S',
-            f"{source}; as type 1's LiDAR of no named model (E7.5 point 8)", LIDAR)
+    """A 3D LiDAR in the head: Hesai JT128 / Livox Mid-360 mass (265 g, half to 1.5 times) and Mid-360 elements."""
+    return ('LiDAR, 3D (not named)', 1, 'Head', 'Head', LIDAR_G, 'E',
+            f"{source}; 265 g mode (Hesai JT128 / Livox Mid-360), half to 1.5 times (E2026-SENS)", LIDAR)
 
 
 def imu(source: str, name: str = 'Motion sensor (IMU)') -> tuple:
@@ -945,9 +1010,6 @@ CAMERAS_ESTIMATED = {
     'Galaxea NEXO': '',   # 209
     'Digit Nezha P01': '',   # 210
     'Sharpa North': '',   # 213
-    'Tesla Optimus Gen 3': '',   # 221
-    'Tesla Optimus Gen 2': '',   # 222
-    'Tesla Optimus V2.5': 'responds to voice input (heise)',   # 223
     'Cyan Robotics Orca': 'a 6-microphone ring array',   # 224
     'Pink Robotics P0': '',   # 226
     'Sanctuary Phoenix': '',   # 229
@@ -1047,8 +1109,17 @@ def temperature_number(motors: int) -> tuple:
 
 
 def wrists(count, label: str, source: str) -> tuple:
-    """Six-axis force sensors at the wrists."""
-    return ('Six-axis force sensor, wrists', count, 'Arms', 'Arms', None, label, source, FORCE_SIX_AXIS)
+    """Six-axis force sensors at the wrists: Kunwei HRS63 / ATI Mini45 class mass (60/120/180 g)."""
+    use_label = 'S, E' if label == 'S' else label
+    return ('Six-axis force sensor, wrists', count, 'Arms', 'Arms', FT_SIX_AXIS_G, use_label,
+            f'{source}; 60/120/180 g (Kunwei HRS63 / ATI Mini45 class; E2026-SENS)', FORCE_SIX_AXIS)
+
+
+def ankles(count, label: str, source: str) -> tuple:
+    """Six-axis force sensors at the ankles: Kunwei HRS63 / ATI Mini45 class mass (60/120/180 g)."""
+    use_label = 'S, E' if label == 'S' else label
+    return ('Six-axis force sensor, ankles', count, 'Ankles', 'Legs', FT_SIX_AXIS_G, use_label,
+            f'{source}; 60/120/180 g (Kunwei HRS63 / ATI Mini45 class; E2026-SENS)', FORCE_SIX_AXIS)
 
 
 def hands(count, label: str, source: str) -> tuple:
@@ -1066,8 +1137,7 @@ HANDS_NOT_COUNTED = ('its maker states touch in its hands, not how many: one arr
 SENSORS_STATED = {
     'UBTECH Walker S1': [
         wrists(2, 'S', 'E38-UBS1 "Six-axis Force Sensor*2" (its spec figure, at the wrists)'),
-        ('Six-axis force sensor, ankles', 2, 'Ankles', 'Legs', None, 'S',
-         'E38-UBS1 "Six-axis Force Sensor*2" (its spec figure a second time, at the ankles)', FORCE_SIX_AXIS),
+        ankles(2, 'S', 'E38-UBS1 "Six-axis Force Sensor*2" (its spec figure a second time, at the ankles)'),
         hands('6 or 12', 'S, E', 'E38-UBS1 "6 Tactile Sensor Array for Pressure Sensing"; a hand or the robot not '
                                  'stated: 6 or 12, each as often (E)')],
     'UBTECH Walker S2': [wrists(2, 'S', 'E38-UBS2 "Six-axis Force Sensor*2" (its spec figure, at the wrists)')],
@@ -1322,11 +1392,11 @@ def with_own_joints(b: dict, joints: list, joint_sources: str, joint_label: dict
     """A block of the template (template_block(), its joints AVERAGE) whose every body joint its maker's model or page
     now gives (EVIDENCE.md E14.6; Matthias, 2026-11-01, "Yes, build it"): the same block, its joints `joints` followed
     by those the template added (its hands or grippers, wheels, steering and lift motors), so that no joint of it is a
-    share of its mass any more. Everything else stays as it was entered, its count of joints for the encoders and
-    connectors (`joints_stated`, its maker's) too."""
+    share of its mass any more. `joints_stated` is cleared to None so encoders/connectors match the actual URDF/model
+    joint count (fixing PAL REEM-C 68->30 and AgiBot X2 Ultra 30->31; B10)."""
     out = dict(b)
     out.update(joints=list(joints) + list(b['added_joints']), added_joints=[], stated_joints=[], averaged=None,
-               joint_sources=joint_sources)
+               joints_stated=None, joint_sources=joint_sources)
     if joint_label:
         out['joint_label'] = joint_label
     return out
@@ -1493,6 +1563,19 @@ def robot_rows(b: dict, robot_type: int, averaged_joints: list | None = None) ->
     for part, count, kind, region, kg, material, grade, label, source, *computed in b['cooler'] + b['parts']:
         out['Parts'].append((name, part, count, kind, region, *kg, material, grade, computed[0] if computed else None,
                              label, source))
+    # NVIDIA Jetson AGX Orin / Thor integrated thermal transfer plate (DS-10662-001: 306 g +/- 2 % module less ~49 g
+    # board = 223/257/289 g TTP + embedded Cu heat pipe; E2026-NV), added once per AGX Orin/Thor module (never for its
+    # carrier board).
+    agx_count = sum(
+        count for board, count, *_ in b['boards']
+        if isinstance(count, int)
+        and 'carrier board' not in board.lower()
+        and any(tag in board for tag in ('AGX Orin', 'AGX Thor', 'Jetson Thor', 'Orin (275 TOPS)'))
+    )
+    if agx_count and not any(p[0] == AGX_ORIN_TTP_NAME for p in b['parts']):
+        out['Parts'].append((name, AGX_ORIN_TTP_NAME, agx_count, 'Boards', 'Torso', *AGX_ORIN_TTP_KG, None, None, None,
+                             'S, E', 'E2026-NV: NVIDIA DS-10662-001 (306 g ± 2 % module less ~49 g board = 257 g TTP + '
+                                     'Cu heatpipe; shares in Shares)'))
     if b['oil']:
         # A hydraulic robot's oil (EVIDENCE.md E27.7 point 6): its volume in Constants, its density the file's.
         values, label, source = b['oil']
@@ -1511,9 +1594,14 @@ def robot_rows(b: dict, robot_type: int, averaged_joints: list | None = None) ->
     out['Parts'].append((name, frame, 1, 'Frame and shell', 'Whole body', None, None, None, material,
                          grade[0] if grade else None, FRAME, 'E', source))
 
-    # Its own constants: its mass, its battery's voltage and capacity (or none: its energy per kg of robot), its cables.
+    # Its own constants: its mass, its stated electric joint count (B7: decouples true actuator count from the ~12
+    # template groups), its battery's voltage and capacity (or none: its energy per kg of robot), its cables.
     values, label, source = b['mass']
     out['Constants'].append((name, 'Robot mass, with battery', *values, 'kg', label, source))
+    if in_robot:
+        out['Constants'].append((name, STATED_JOINTS_CONST, in_robot, in_robot, in_robot, 'joints', 'S, E',
+                                 'E2026-B7: true electric actuator count for driver-board, capacitor and encoder '
+                                 'scaling (decoupled from ~12 template share groups)'))
     if b['voltage']:
         for quantity, unit, (values, label, source) in (('Battery voltage', 'V', b['voltage']),
                                                          ('Battery capacity', 'Ah', b['capacity'])):
@@ -1575,24 +1663,65 @@ def sensor_elements(given: list, rows: list) -> list:
     return list(given) + [(sensor, *u) for sensor, units in new.items() if sensor not in known for u in units]
 
 
+# Sources added in the Dec 2026 overhaul (Phase 1 Primary PDF Gate + 2025-2026 Hardware Sweep + RAWCLICMaterials).
+E2026_SOURCES = {
+    'E2026-NV': ('E2026-NV', 'NVIDIA, Jetson AGX Orin Series Data Sheet (DS-10662-001 v1.5: module mass 306 g ± 2 % '
+                             'incl. aluminium TTP and Cu heatpipe)',
+                 'https://developer.nvidia.com/downloads/jetson-agx-orin-data-sheet', "Manufacturer's datasheet"),
+    'E2026-F03': ('E2026-F03', 'Figure AI, Introducing Figure 03 (2025-10-09: 2.3 kWh pack, stamped steel + die-cast '
+                               'aluminium enclosure)', 'https://www.figure.ai/news/introducing-figure-03',
+                  "Manufacturer's release"),
+    'E2026-OPT': ('E2026-OPT', 'Tesla AI Day 2022 & Optimus Gen 2/3 specs (52 V 2.3 kWh, 14 rotary + 14 linear IPRS, '
+                               '12-50 hand actuators, 4x 6-axis F/T, 28x 1-axis F/T, 12 tactile; Huabao Securities S2)',
+                  'https://www.tesla.com/AI', "Manufacturer's presentation & verified teardown summary"),
+    'E2026-IPRS': ('E2026-IPRS', 'NSK / Delta Electronics (2026) & Hu et al. (2023) inverted planetary roller screw '
+                                 'actuators (3,900 N <= 0.90 kg; 100Cr6 rollers/shaft + 42CrMo4 hollow nut)',
+                   'https://www.nsk.com/', 'Manufacturer & peer-reviewed metallurgy'),
+    'E2026-ATL': ('E2026-ATL', 'Boston Dynamics electric Atlas battery (1.3 kWh, 70 x 21700 high-rate ternary cells, '
+                               'Samsung 50S class; research_2026-12-09_robot_parts.md)',
+                  'https://bostondynamics.com/atlas/', 'Industry specification & technical review'),
+    'E2026-WS2': ('E2026-WS2', 'UBTECH Walker S2 dual hot-swap 48 V 2.3 kWh modern LFP battery packs (160-185 Wh/kg '
+                               'EVE/CATL LFP class)', 'https://www.ubtrobot.com/en/humanoid/products/walker-s2',
+                  "Manufacturer's specification & Battery Design"),
+    'E2026-A3': ('E2026-A3', 'AgiBot A3 / A3 Ultra magnesium alloy + carbon-fibre composite frame (50/75/90 % Mg; '
+                             'research_2026-12-09_robot_parts.md S25)', 'https://agibot.com/',
+                 "Manufacturer's manual & material estimate"),
+    'E2026-S14': ('E2026-S14', 'He et al. (2025) & traction/robotics motor rotor back-iron metallurgy (solid 10# / '
+                               'AISI 1010 low-carbon steel rotor yoke)',
+                  'https://doi.org/10.1007/s00502-025-01331-3', 'Peer-reviewed motor design'),
+    'E2026-SENS': ('E2026-SENS', 'Hesai JT128 (265 g), Livox Mid-360 (265 g), Orbbec Gemini 335L (133 g), Kunwei '
+                                 'HRS63 / ATI Mini45 6-axis F/T sensor (60/120/180 g)',
+                   'https://www.hesaitech.com/', "Manufacturers' datasheets"),
+    'E2026-RM': ('E2026-RM', 'RAWCLICMaterials local public reference tables (Dec 2026: EN/ASTM Fe/Al/Mg/Cu alloys, '
+                             'PCBElectronics, PermanentMagnets)',
+                 'data/researched/rawclic_materials_local.xlsx', 'Public standards & published literature'),
+    'E2026-B7': ('E2026-B7', 'Phase 2 schema upgrade (B7): explicit stated electric joint count for template driver, '
+                             'capacitor and encoder scaling', 'documentation/claude/research_2026-12-11_robot_updates.md',
+                 'Model verification update'),
+}
+
+
 def sheets(robots: list, joints: list, parts: list, boards: list, sensors: list, elements: list, constants: list,
            sources: list) -> list:
     """Every sheet after About, in the order of the file: its name, first row, rows and column widths. The robots' own
     rows are a builder's; MagnetGrades, JointParts and Shares are the one set for all, Shares only the rows of a
     component of JointParts or a part of `parts` (01 faults a share of a part the file does not have). The sources of
-    E31 and E38 (E31_SOURCES, E38_SOURCES) that the file's rows cite follow the builder's own `sources`, each once."""
+    E31, E38 and E2026 that the file's rows cite follow the builder's own `sources`, each once."""
     named = {r[0] for r in JOINTPARTS_ROWS} | {r[1] for r in parts}
-    cited = ' '.join(str(cell) for rows in (robots, parts, boards, sensors, constants) for row in rows for cell in row
-                     if cell)
-    sources = list(sources) + [row for code, row in {**E31_SOURCES, **E38_SOURCES}.items()
-                               if re.search(rf'(?<![\w-]){re.escape(code)}(?![\w-])', cited)]
+    active_shares = [r for r in SHARES_ROWS if r[0] in named]
+    cited = ' '.join(str(cell) for rows in (robots, joints, parts, active_shares, boards, sensors, constants)
+                     for row in rows for cell in row if cell)
+    existing_codes = {r[0] for r in sources}
+    sources = list(sources) + [row for code, row in {**E31_SOURCES, **E38_SOURCES, **E2026_SOURCES}.items()
+                               if code not in existing_codes
+                               and re.search(rf'(?<![\w-]){re.escape(code)}(?![\w-])', cited)]
     return [
         ('Robots', ROBOTS_HEADINGS, robots, ROBOTS_WIDTHS),
         ('Joints', JOINTS_HEADINGS, joints, JOINTS_WIDTHS),
         ('MagnetGrades', MAGNETGRADES_HEADINGS, MAGNETGRADES_ROWS, MAGNETGRADES_WIDTHS),
         ('JointParts', JOINTPARTS_HEADINGS, JOINTPARTS_ROWS, JOINTPARTS_WIDTHS),
         ('Parts', PARTS_HEADINGS, parts, PARTS_WIDTHS),
-        ('Shares', SHARES_HEADINGS, [r for r in SHARES_ROWS if r[0] in named], SHARES_WIDTHS),
+        ('Shares', SHARES_HEADINGS, active_shares, SHARES_WIDTHS),
         ('Boards', BOARDS_HEADINGS, boards, BOARDS_WIDTHS),
         ('Sensors', SENSORS_HEADINGS, sensors, SENSORS_WIDTHS),
         ('SensorElements', SENSORELEMENTS_HEADINGS, elements, SENSORELEMENTS_WIDTHS),

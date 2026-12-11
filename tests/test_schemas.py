@@ -678,8 +678,9 @@ class TestTypeTwoPages(unittest.TestCase):
         self.assertEqual(schemas.type_card_text(2, 'Anchor', self.apart, self.register, True),
                          'Its 96 robots of the register with a mass: each drawn from its own parts; their masses 29 to '
                          '396 kg. The Xialan S0 with no mass is not in the evaluation. Most of its robots rest on '
-                         'templates: the joints of 67 of its 102 robots and versions; the battery of 63.')
-        # 67 and 63 since E14 (2026-11-01): 13 robots' joints from their makers' models, THEMIS's battery its own.
+                         'templates: the joints of 64 of its 102 robots and versions; the battery of 59.')
+        # 64 and 59 since Dec 2026 Phase 2 overhaul: Tesla Optimus Gen 2/V2.5/Gen 3 have explicit 14+14 actuator
+        # teardowns + 2.3 kWh battery, and Figure 03 has explicit 48 V 2.3 kWh battery.
         # 168 since 2026-11-01: the Reflex's catalogue "0.0" is not a mass (CLAUDE.md §7, VERIFICATION V126); 164 since
         # batch 3 (E15.7 point 5), and type 4's 124: the seven of E15.4 have no stated mass.
         self.assertEqual(schemas.type_card_text(3, 'Anchor', None, self.register, True),
@@ -788,12 +789,13 @@ class TestTypesThreeAndFourPages(unittest.TestCase):
         # Since batch 3 (E15.7 point 6): type 3 137 of 172 (E15.5's arithmetic said 139: its 11 robots of type 3 from a
         # stated joint or a model, as E15.3's rows give them), type 4 103 and 98 of 137 (E15.5 said 99: the Tau
         # Humanoid has the G1's battery, as its row gives it).
-        # Since E27.7 (2026-11-04) Neo1 too, on neither template: 173.
-        self.assertEqual(schemas.template_shares(self.views[3]), (137, 124, 173))
+        # Since E27.7 (2026-11-04) Neo1 too, on neither template: 173. Since Dec 2026 Phase 2 overhaul: Optimus Gen 3 &
+        # V2.5 left joint template; Optimus Gen 3/V2.5, Figure 03 & Atlas gained stated batteries -> (135, 120, 173).
+        self.assertEqual(schemas.template_shares(self.views[3]), (135, 120, 173))
         self.assertEqual(schemas.template_shares(self.views[4]), (103, 98, 137))
         self.assertEqual(schemas.template_words(self.views[3]), 'Most of its robots rest on templates: the joints of '
-                                                                '137 of its 173 robots and versions; the battery of '
-                                                                '124.')
+                                                                '135 of its 173 robots and versions; the battery of '
+                                                                '120.')
         self.assertIn(schemas.template_words(self.views[4]),
                       schemas.type_card_text(4, 'Anchor', self.views[4], self.register, True))
 
@@ -838,7 +840,7 @@ class TestTypesThreeAndFourPages(unittest.TestCase):
             self.assertNotIn('1200', card)
             self.assertEqual(schemas.taken_count(n, counted, drawn)[:2], (robots, robots))
         # Its templates: neither (E27.7), so 172 robots and versions of type 3 drawn, not 173.
-        self.assertEqual(schemas.template_shares(schemas.without_robots(self.views[3], names)), (137, 124, 172))
+        self.assertEqual(schemas.template_shares(schemas.without_robots(self.views[3], names)), (135, 120, 172))
         # No outlier: the type as it was.
         self.assertIs(schemas.without_robots(self.views[4], names), self.views[4])
         self.assertEqual(schemas.type_card_text(4, 'Anchor', self.views[4], counted, True, []),
@@ -1394,13 +1396,22 @@ class TestTheWorkbook(unittest.TestCase):
             self.skipTest(f'{params.data.element_recipes} is not on disk')
         recipes = schemas.read_element_recipes(absolute(params.data.element_recipes))
         self.assertEqual(schemas.check_element_recipes(recipes, params), [])
-        # EVIDENCE.md E1.7i, the recipe at the modes, % of the cell, for each can.
-        expected = {('NMC cylindrical', 'Nickel-plated steel'): {'C': 29.68, 'Ni': 19.34, 'O': 14.69, 'Fe': 16.45,
-                                                                 'Cu': 8.30, 'Al': 3.68, 'Li': 2.57, 'Co': 1.35},
-                    ('NMC cylindrical', 'Stainless steel 304'): {'Ni': 20.40, 'Fe': 12.39, 'Cr': 3.04},
+        # EVIDENCE.md E1.7i + Dec 2026 Phase 2 overhaul (12.5 wt% electrolyte + NMC 622 / NCMA / LFP modern),
+        # the recipes at their modes, % of the cell, for each can.
+        expected = {('NMC cylindrical', 'Nickel-plated steel'): {'C': 28.10, 'Ni': 18.04, 'O': 17.21, 'Fe': 14.49,
+                                                                 'Cu': 9.00, 'Al': 4.59, 'Li': 2.48, 'Co': 1.29},
+                    ('NMC cylindrical', 'Stainless steel 304'): {'Ni': 18.97, 'Fe': 10.92, 'Cr': 2.68},
+                    ('NMC 622 cylindrical', 'Nickel-plated steel'): {'C': 28.10, 'Ni': 12.58, 'Co': 4.09, 'Mn': 3.85,
+                                                                     'Li': 2.49},
+                    ('NCMA cylindrical', 'Nickel-plated steel'): {'C': 28.10, 'Ni': 18.00, 'Al': 5.06, 'Co': 1.04,
+                                                                  'Li': 2.49},
                     ('LFP cylindrical', 'Nickel-plated steel'): {'Fe': 29.97, 'C': 25.40, 'O': 20.10, 'P': 7.83,
                                                                  'Li': 1.75, 'Ni': 0.30},
-                    ('LFP cylindrical', 'Stainless steel 304'): {'Fe': 25.92, 'Ni': 1.36, 'Cr': 3.04}}
+                    ('LFP cylindrical', 'Stainless steel 304'): {'Fe': 25.92, 'Ni': 1.36, 'Cr': 3.04},
+                    ('LFP modern', 'Nickel-plated steel'): {'C': 27.21, 'Fe': 26.15, 'O': 21.70, 'P': 7.90,
+                                                            'Cu': 7.80, 'Al': 3.93, 'Li': 1.77},
+                    ('LFP modern', 'Aluminium prismatic can'): {'C': 27.21, 'Al': 16.93, 'Fe': 13.42, 'O': 21.70,
+                                                                'P': 7.90, 'Cu': 7.80, 'Li': 1.77}}
         # The table was computed from the car file's cathode shares as EVIDENCE.md prints them (three decimals); the
         # workbook holds them to five, which moves a share by up to 0.02 percentage points. The compounds written as
         # mass shares are rounded to five decimals, so the elements add up to 1 within 0.00001.
@@ -1420,8 +1431,10 @@ class TestTheWorkbook(unittest.TestCase):
             self.skipTest(f'{params.data.element_recipes} is not on disk')
         recipes = schemas.read_element_recipes(absolute(params.data.element_recipes))
         self.assertEqual(schemas.check_element_recipes(recipes, params), [])
-        cells = ({('NMC cylindrical', item) for item in ('Copper foil', 'Aluminium foil', 'Nickel tabs', 'Aluminium tabs')}
-                 | {('LFP cylindrical', item) for item in ('Copper foil', 'Aluminium foil')})   # its recipe: no tabs
+        cells = ({(rec, item) for rec in ('NMC cylindrical', 'NMC 622 cylindrical', 'NCMA cylindrical')
+                  for item in ('Copper foil', 'Aluminium foil', 'Nickel tabs', 'Aluminium tabs')}
+                 | {(rec, item) for rec in ('LFP cylindrical', 'LFP modern')
+                    for item in ('Copper foil', 'Aluminium foil')})   # LFP recipes: no tabs
         self.assertEqual({(i.recipe, i.item) for i in recipes.items if i.as_metal},
                          cells | {('Copper metal', 'Cu'), ('Nickel strip', 'Ni')})
         self.assertEqual(element_shares(recipes, 'Copper metal'), {'Cu': 1.0})
@@ -2088,74 +2101,89 @@ class TestPartsTakenApart(unittest.TestCase):
         self.assertAlmostEqual(sum(c.grams * c.factor[1] for c in apart.joint_parts), 1011.717, places=6)
 
 
-# The sibling projects' files robot type 1 taken apart reads where they lie (step 4): small copies of their sheets.
-# The car board file's ten metals, as RAWCLICVehicleElectronics' 04_ holds them for every category.
-SIBLING_PCB = [(c, e, 1, 2, 3) for c in ('PE_HVS', 'ITC')
-               for e in ('Cu', 'Ag', 'Au', 'Sn', 'Pb', 'Ni', 'Pd', 'Al', 'Zn', 'Fe')]
-SIBLING_SENSORS = [('IMU', '6-axis MEMS'), ('angle sensor', 'Hall IC')]
-SIBLING_TANTALUM = [('Cu', 0.1, 0.18, 0.28), ('Ta', 0, 0.0001, 0.00045)]
-SIBLING_MAGNETS = [('N35H', 'max', 'H'), ('N42SH', 'max', 'SH'), ('N40UH', 'max', 'UH'), ('N38EH', 'max', 'EH')]
-
-
-# RAWCLICVehicleTractionMotor's steels (its element workbook's sheets ElectricalSteel and CastFeSteel): a row of minima
-# and of maxima per grade, the element written 'balance' the remainder.
-SIBLING_STEELS = {'ElectricalSteel': (['Grade', 'Fe', 'Si', 'C', 'Range'],
-                                      [('M19', 'balance', 0.025, 0, 'min'), ('M19', 'balance', 0.035, 0.0002, 'max'),
-                                       ('M27', 'balance', 0.024, 0, 'min'), ('M27', 'balance', 0.031, 0.00025, 'max')]),
-                  'CastFeSteel': (['Grade', 'Fe', 'C', 'Cr', 'Ni', 'Range'],
-                                  [('Type 304', 'balance', 0, 0.18, 0.08, 'min'),
-                                   ('Type 304', 'balance', 0.0008, 0.2, 0.105, 'max')])}
-
-
-def build_steels(path, steels=None):
-    """Write the small copy of the sibling's steel sheets to `path`."""
+# Local public RAWCLICMaterials workbook (`data.rawclic_materials`) & USGS reference helpers for TestSiblingData.
+def build_local_materials(folder, pcb_cats=None, archetypes=None, sensors=None, magnets=None, gbd=None,
+                          missing_sheets=()):
+    """Write a minimal valid local rawclic_materials_local.xlsx + element_reference.xlsx + MCS2026 CSV in `folder`."""
+    mat_path = os.path.join(folder, 'rawclic_materials_local.xlsx')
     book = Workbook()
     book.remove(book.active)
-    for sheet_name, (header, rows) in (steels or SIBLING_STEELS).items():
-        sheet = book.create_sheet(sheet_name)
-        sheet.append(header)
-        for row in rows:
-            sheet.append(list(row))
-    book.save(path)
+    metals = schemas.BOARD_METALS
+    pcb_header = ['SheetGroup', 'Level2', 'Category', 'SourceQuality'] + [
+        f'{el}_{side}_wtPct' for el in metals for side in ('Low', 'High')]
+    default_cats = pcb_cats if pcb_cats is not None else [
+        ('PCBElectronics', 'PCBAAutomotive', 'automotiveECU', 'High'),
+        ('PowerElectronics', 'inverterPCBA', 'VFDMotorDriveBoard', 'High'),
+        ('PCBWithSensors', 'PCBWithMEMSSensors', 'MEMSIMUModule', 'High'),
+        ('PCBWithSensors', 'PCBWithMagneticSensors', 'HallEffectSensorBoard', 'High'),
+    ]
+    pcb_rows = [list(c) + [val for _ in metals for val in (0.1, 1.0)] for c in default_cats]
+    arch_rows = archetypes if archetypes is not None else [
+        ('PE_HVS', 'Driver', 'VFDMotorDriveBoard', 1.0, None, 0.0, 0.50, 0.65, 0.80, 0.75, 'yes', 'yes'),
+        ('ITC', 'Compute', 'automotiveECU', 1.0, None, 0.0, 0.75, 1.05, 1.45, 0.75, 'no', 'no'),
+        ('BMS', 'BMS', 'automotiveECU', 1.0, None, 0.0, 0.50, 0.65, 0.80, 0.75, 'no', 'no'),
+        ('VCC', 'Small', 'automotiveECU', 1.0, None, 0.0, 0.35, 0.45, 0.55, 0.75, 'no', 'no'),
+    ]
+    sensor_rows = sensors if sensors is not None else [
+        ('IMU', 'MEMSIMUModule', 0.08, 0.25, 0.60, 'test'),
+        ('angle sensor', 'HallEffectSensorBoard', 0.08, 0.20, 0.50, 'test'),
+    ]
+    magnet_rows = magnets if magnets is not None else [
+        ('H', 'Sintered', 'N35H', 20, 26),
+        ('SH', 'Sintered', 'N42SH', 20, 26),
+        ('UH', 'Sintered', 'N40UH', 20, 26),
+        ('EH', 'Sintered', 'N38EH', 20, 26),
+    ]
+    gbd_rows = gbd if gbd is not None else [('gbd_adoption_share', 0.30, 0.60, 0.85, 'share', 'test')]
+    all_sheets = {
+        'PCBElectronics': (pcb_header, pcb_rows),
+        'PCBArchetypes': (['BoardClass', 'Description', 'RAWCLIC_Category_1', 'Weight_1', 'RAWCLIC_Category_2',
+                           'Weight_2', 'ArealMass_Min_g_cm2', 'ArealMass_Mode_g_cm2', 'ArealMass_Max_g_cm2',
+                           'ImanConover_Rho', 'E51_Cap_Deduplicated', 'E38_BaTiO3_Deduplicated'], arch_rows),
+        'SensorMapping': (['SensorType', 'RAWCLIC_Category', 'Mass_Min_g', 'Mass_Mode_g', 'Mass_Max_g', 'Basis'],
+                          sensor_rows),
+        'PermanentMagnets': (['TempClass', 'Level4', 'Grade', 'Nd_Low', 'Nd_High'], magnet_rows),
+        'GBD_Parameters': (['Parameter', 'Min', 'Mode', 'Max', 'Unit', 'Basis'], gbd_rows),
+        'CableTypes': (['CableCode', 'Group', 'CableType'], [('C1', 'Power', 'Servo')]),
+        'SemiconductorUpstream': (['Item', 'Element', 'Min_g', 'Mode_g', 'Max_g'], [('SoC', 'Si_11N', 1, 2, 3)]),
+    }
+    for sname, (hdr, srows) in all_sheets.items():
+        if sname in missing_sheets:
+            continue
+        sh = book.create_sheet(sname)
+        sh.append(hdr)
+        for r in srows:
+            sh.append(list(r))
+    book.save(mat_path)
 
+    ref_path = os.path.join(folder, 'element_reference.xlsx')
+    rbook = Workbook()
+    rsh = rbook.active
+    rsh.title = 'ElementReference'
+    rsh.append(['Element', 'Quantity', 'Min', 'Mode', 'Max', 'Unit'])
+    rsh.append(['Cu', 'production', 20000000, 23000000, 25000000, 't'])
+    rbook.save(ref_path)
 
-def build_siblings(folder, pcb=None, sensors=None, tantalum=None, magnets=None):
-    """Write small copies of the five sibling sheets into `folder` and return Params that name them."""
-    paths = {'traction_motor_steels': os.path.join(folder, 'traction_motor_steels.xlsx')}
-    build_steels(paths['traction_motor_steels'])
-    for key, sheet_name, header, rows in (
-            ('vehicle_pcb_composition', 'PCPComposition',
-             ['PCBCategory', 'Element', 'mg_cm2_min', 'mg_cm2_mode', 'mg_cm2_max'], pcb or SIBLING_PCB),
-            ('vehicle_sensor_composition', 'Sensor Details', ['SensorType', 'Description'],
-             sensors or SIBLING_SENSORS),
-            ('data_center_element_composition', 'BoardsAndComponents', ['Element', 'Min', 'Mode', 'Max'],
-             tantalum or SIBLING_TANTALUM),
-            ('traction_motor_magnets', 'PermanentMagnetNdFeB', ['Grade'] + [''] * 11 + ['Range', 'TempClass'],
-             [(g,) + ('',) * 11 + (r, k) for g, r, k in (magnets or SIBLING_MAGNETS)])):
-        book = Workbook()
-        sheet = book.active
-        sheet.title = sheet_name
-        sheet.append(header)
-        for row in rows:
-            sheet.append(list(row))
-        paths[key] = os.path.join(folder, key + '.xlsx')
-        book.save(paths[key])
+    usgs_path = os.path.join(folder, 'MCS2026.csv')
+    with open(usgs_path, 'w') as fh:
+        fh.write('Commodity,Year,Value\nCopper,2025,23000000\n')
+
     params = Params()
-    for key, path in paths.items():
-        setattr(params.data, key, path)
+    params.data.rawclic_materials = mat_path
+    params.data.element_reference = ref_path
+    params.data.usgs_commodities = usgs_path
     return params
 
 
 class TestSiblingData(unittest.TestCase):
-    """Step 4: the car board categories, car sensor types, tantalum row and magnet grade classes that robot type 1
-    taken apart names are in the sibling projects' files; each test leaves one of them out."""
+    """Local public RAWCLICMaterials workbook (`data.rawclic_materials`) and USGS reference validation (R2 / R4 / R8)."""
 
-    def faults(self, apart_changes=None, **siblings):
+    def faults(self, apart_changes=None, **local_kwargs):
         with tempfile.TemporaryDirectory() as folder:
             build_apart(os.path.join(folder, 'apart.xlsx'), apart_changes)
             apart = schemas.read_parts_taken_apart(os.path.join(folder, 'apart.xlsx'))
-            params = build_siblings(folder, **siblings)
-            return schemas.check_sibling_data(apart, params)
+            params = build_local_materials(folder, **local_kwargs)
+            return schemas.check_local_material_data(apart, params)
 
     def assertFaultSays(self, faults, words):
         self.assertEqual(len(faults), 1, [f.text for f in faults])
@@ -2164,71 +2192,57 @@ class TestSiblingData(unittest.TestCase):
     def test_everything_named_is_there(self):
         self.assertEqual([f.text for f in self.faults()], [])
 
-    def test_a_magnet_grade_class_a_part_names_that_the_traction_motors_do_not_have(self):
-        # Point 4: a part of magnets naming its class; the small traction-motor file has H, SH, UH and EH only.
+    def test_a_magnet_grade_class_a_part_names_that_the_local_magnets_do_not_have(self):
         faults = self.faults({('Parts', 2, 8): 'NdFeB magnets', ('Parts', 2, 9): 'N'})
         self.assertFaultSays(faults, "the magnet grade class 'N' is not in")
 
-    def test_a_board_category_the_car_file_does_not_have(self):
+    def test_a_board_category_not_in_pcb_archetypes(self):
         self.assertFaultSays(self.faults({('Boards', 0, 9): 'XYZ'}), "'XYZ'")
 
-    def test_a_board_category_without_one_of_its_metals(self):
-        pcb = [r for r in SIBLING_PCB if not (r[0] == 'PE_HVS' and r[1] == 'Pd')]
-        self.assertFaultSays(self.faults(pcb=pcb), 'Pd')
-
-    def test_a_sensor_type_the_car_file_does_not_have(self):
+    def test_a_sensor_type_not_in_sensor_mapping(self):
         self.assertFaultSays(self.faults({('SensorElements', 0, 1): 'radar'}), "'radar'")
 
-    def test_a_magnet_grade_class_the_traction_motors_do_not_have(self):
-        magnets = [m for m in SIBLING_MAGNETS if m[2] != 'UH']
+    def test_a_magnet_grade_class_missing_from_permanent_magnets(self):
+        magnets = [('H', 'Sintered', 'N35H', 20, 26), ('SH', 'Sintered', 'N42SH', 20, 26),
+                   ('EH', 'Sintered', 'N38EH', 20, 26)]
         self.assertFaultSays(self.faults(magnets=magnets), "'UH'")
 
-    def test_no_tantalum_in_the_data_centre_file(self):
-        self.assertFaultSays(self.faults(tantalum=[('Cu', 0.1, 0.18, 0.28)]), 'Ta')
+    def test_a_missing_sheet_in_local_materials(self):
+        self.assertFaultSays(self.faults(missing_sheets=('CableTypes',)), "'CableTypes'")
 
-    def test_a_sibling_file_that_is_not_there(self):
+    def test_a_local_file_that_is_not_there(self):
         with tempfile.TemporaryDirectory() as folder:
             build_apart(os.path.join(folder, 'apart.xlsx'))
             apart = schemas.read_parts_taken_apart(os.path.join(folder, 'apart.xlsx'))
-            params = build_siblings(folder)
-            params.data.vehicle_sensor_composition = os.path.join(folder, 'gone.xlsx')
-            self.assertFaultSays(schemas.check_sibling_data(apart, params), 'data.vehicle_sensor_composition')
+            params = build_local_materials(folder)
+            params.data.element_reference = os.path.join(folder, 'gone.xlsx')
+            self.assertFaultSays(schemas.check_local_material_data(apart, params), 'data.element_reference')
 
-    def test_the_real_sibling_files_hold_what_robot_type_1_names(self):
+    def test_the_real_local_files_hold_what_robot_type_1_names(self):
         params = Params()
-        paths = [params.data.vehicle_pcb_composition, params.data.vehicle_sensor_composition,
-                 params.data.data_center_element_composition, params.data.traction_motor_magnets,
-                 params.data.traction_motor_steels, real_parts_file()]
+        paths = [absolute(params.data.rawclic_materials), absolute(params.data.element_reference),
+                 absolute(params.data.usgs_commodities), real_parts_file()]
         if not all(os.path.exists(p) for p in paths):
-            self.skipTest('a sibling file or the parts taken apart are not on disk')
+            self.skipTest('a local reference file or the parts taken apart are not on disk')
         apart = schemas.read_parts_taken_apart(paths[-1])
-        self.assertEqual([f.text for f in schemas.check_sibling_data(apart, params)], [])
-
-
-    def test_the_steels_sheets_that_are_not_there(self):
-        with tempfile.TemporaryDirectory() as folder:
-            build_apart(os.path.join(folder, 'apart.xlsx'))
-            apart = schemas.read_parts_taken_apart(os.path.join(folder, 'apart.xlsx'))
-            params = build_siblings(folder)
-            build_steels(params.data.traction_motor_steels, {'ElectricalSteel': SIBLING_STEELS['ElectricalSteel']})
-            self.assertFaultSays(schemas.check_sibling_data(apart, params), "'CastFeSteel'")
+        self.assertEqual([f.text for f in schemas.check_local_material_data(apart, params)], [])
 
 
 class TestGrades(unittest.TestCase):
-    """Matthias, 2026-10-29, "Yes, build it" (point 4, the grades of E5.18 and E5.19; point 7, a planted fault for
-    each): every steel or titanium part has a grade, a copper part may, no other; every grade is a recipe or a steel of
-    the sibling's workbook, and that steel's limits are in order."""
+    """Every steel, stainless, electrical steel, titanium, brass or nickel part names a recipe of local
+    element_recipes.xlsx; magnet parts may name a grade class; battery cells may name a cell recipe."""
 
-    RECIPES = ('42CrMo4', 'GCr15', 'Brass', 'E-glass', 'Epoxy')   # E-glass and Epoxy: the boards' rest (point 3b)
+    RECIPES = ('42CrMo4', 'GCr15', 'M19', 'M27', 'M250', 'Type 304', '316L', '1010', 'Brass', 'E-glass', 'Epoxy')
 
-    def faults(self, changes=None, steels=None, recipes=None):
+    def faults(self, changes=None, recipes=None):
         with tempfile.TemporaryDirectory() as folder:
             build_apart(os.path.join(folder, 'apart.xlsx'), changes)
             apart = schemas.read_parts_taken_apart(os.path.join(folder, 'apart.xlsx'))
             params = Params()
-            params.data.traction_motor_steels = os.path.join(folder, 'steels.xlsx')
-            build_steels(params.data.traction_motor_steels, steels)
-            recipes = types.SimpleNamespace(items=[types.SimpleNamespace(recipe=r) for r in recipes or self.RECIPES])
+            recipes = types.SimpleNamespace(
+                items=[types.SimpleNamespace(recipe=r) for r in (recipes or self.RECIPES)],
+                cells={'test': types.SimpleNamespace(recipe='NMC cylindrical')},
+            )
             return schemas.check_grades(apart, recipes, params)
 
     def assertFaultSays(self, faults, words):
@@ -2241,7 +2255,7 @@ class TestGrades(unittest.TestCase):
     def test_a_steel_part_without_its_grade(self):
         self.assertFaultSays(self.faults({('Parts', 2, 9): ''}), 'give its grade')
 
-    def test_a_grade_that_is_neither_a_recipe_nor_a_sibling_steel(self):
+    def test_a_grade_that_is_not_a_recipe(self):
         self.assertFaultSays(self.faults({('Parts', 2, 9): 'S355'}), "'S355'")
 
     def test_either_of_two_grades_each_known(self):
@@ -2252,18 +2266,14 @@ class TestGrades(unittest.TestCase):
         self.assertFaultSays(self.faults({('JointParts', 1, 6): 'GCr15'}), "not for 'Aluminium alloys'")
 
     def test_a_brass_part_names_its_recipe_and_copper_none(self):
-        # EVIDENCE.md E19 (Matthias, 2026-11-02, "Yes, agree E19"): brass a material of its own, its grade its recipe;
-        # copper, the metal, names none.
         self.assertEqual([f.text for f in self.faults({('Shares', 0, 1): 'Brass', ('Shares', 0, 2): 'Brass'})], [])
         self.assertFaultSays(self.faults({('Shares', 0, 2): 'Brass'}), "not for 'Copper'")
 
     def test_the_recipes_of_the_boards_rest_must_be_there(self):
-        # 2026-10-29, "Yes, enter them", point 3b: the boards' glass fibre and epoxy by the recipes E-glass and Epoxy.
         without = tuple(r for r in self.RECIPES if r != 'Epoxy')
         self.assertFaultSays(self.faults(recipes=without), "the recipe 'Epoxy' of the boards' rest")
 
     def test_a_part_of_magnets_may_name_its_grade_class(self):
-        # 2026-10-29, "Yes, build them", point 4: the RP1's N52 magnets in its covers, grade class N.
         magnets = {('Parts', 2, 8): 'NdFeB magnets'}
         self.assertEqual([f.text for f in self.faults({**magnets, ('Parts', 2, 9): 'N'})], [])
         self.assertFaultSays(self.faults({**magnets, ('Parts', 2, 9): 'N52'}), 'a grade of magnets is a grade class')
@@ -2272,21 +2282,11 @@ class TestGrades(unittest.TestCase):
         self.assertFaultSays(self.faults({('JointParts', 1, 5): 'NdFeB magnets', ('JointParts', 1, 6): 'N'}),
                              "in a joint its heat group's")
 
-    def test_a_sibling_steel_whose_maximum_is_below_its_minimum(self):
-        # The fault found on 2026-10-29 in RAWCLICVehicleTractionMotor's sheet CastFeSteel, rows 16 and 17: Type 304's
-        # chromium 0.18 at its minimum and 0.02 at its maximum.
-        steels = dict(SIBLING_STEELS)
-        steels['CastFeSteel'] = (['Grade', 'Fe', 'C', 'Cr', 'Ni', 'Range'],
-                                 [('Type 304', 'balance', 0, 0.18, 0.08, 'min'),
-                                  ('Type 304', 'balance', 0.0008, 0.02, 0.105, 'max')])
-        self.assertFaultSays(self.faults({('Parts', 2, 9): 'Type 304'}, steels), 'Cr')
-
     def test_the_real_grades_can_all_be_drawn(self):
         params = Params()
-        paths = [real_parts_file(), absolute(params.data.element_recipes),
-                 params.data.traction_motor_steels]
+        paths = [real_parts_file(), absolute(params.data.element_recipes)]
         if not all(os.path.exists(p) for p in paths):
-            self.skipTest('the parts file, the element recipes or the sibling steels are not on disk')
+            self.skipTest('the parts file or the element recipes are not on disk')
         apart = schemas.read_parts_taken_apart(paths[0])
         recipes = schemas.read_element_recipes(paths[1])
         self.assertEqual([f.text for f in schemas.check_grades(apart, recipes, params)], [])
@@ -2296,7 +2296,7 @@ class TestGrades(unittest.TestCase):
 
 REGISTER_HEADINGS = ['Number', 'Robot', 'Maker', 'Country', 'Status', 'Height (cm)', 'Mass (kg), stated',
                      'Mass min (kg)', 'Mass mode (kg)', 'Mass max (kg)', 'Mass basis', 'Types', 'Form', 'Entry',
-                     'Taken apart as', 'Decided in', 'Source']
+                     'Taken apart as', 'Decided in', 'Source', 'Commercial tier', 'Fleet prior weight']
 # A small register: (number, robot, mass min, mode, max, types, form, entry, taken apart as). Rows 2 to 6.
 REGISTER_ROWS = [
     (1, 'Robot A', 34, 35, 36, '1', 'legs', '', 'Unitree G1'),
@@ -2309,8 +2309,10 @@ REGISTER_ROWS = [
 
 def register_cells(n, robot, low, mode, high, types, form, entry, apart):
     """The cells of one robot of the small register, in the order of REGISTER_HEADINGS."""
+    tier = 'prototype' if (types and apart) else 'not_in_run'
+    weight = 0.15 if tier == 'prototype' else 0.0
     return [n, robot, 'Maker', 'China', 'Prototype', '150', '' if mode is None else str(mode), low, mode, high,
-            'the stated mass +- 1 kg', types, form, entry, apart, 'E4.1', 'https://example.org']
+            'the stated mass +- 1 kg', types, form, entry, apart, 'E4.1', 'https://example.org', tier, weight]
 
 
 def in_the_run(row, any_apart: bool = True) -> str:
@@ -2474,7 +2476,8 @@ class TestGradeRecipes(unittest.TestCase):
         '42CrMo4': {'Cr': (0.009, 0.0105, 0.012), 'Mo': (0.0015, 0.00225, 0.003)},
         'C45': {'C': (0.0042, 0.0046, 0.005), 'Ni': (0, 0.002, 0.004), 'Mo': (0, 0.0005, 0.001)},
         'P20': {'Cr': (0.014, 0.017, 0.02), 'Mo': (0.003, 0.00425, 0.0055)},
-        '17-4PH': {'Cr': (0.0775, 0.155, 0.2325), 'Ni': (0.024, 0.048, 0.072), 'Cu': (0.017, 0.034, 0.051)},
+        '17-4PH': {'Cr': (0.15, 0.16, 0.17), 'Ni': (0.03, 0.04, 0.05), 'Cu': (0.03, 0.04, 0.05),
+                   'Nb': (0.0015, 0.003, 0.0045)},
         'Ti-6Al-4V': {'Al': (0.055, 0.06125, 0.0675), 'V': (0.035, 0.04, 0.045)},
         'Brass': {'Cu': (0.58, 0.62, 0.65)},
     }
@@ -3269,3 +3272,72 @@ class TestTheFont(unittest.TestCase):
             with self.assertRaises(schemas.ParameterError) as caught:
                 schemas.font_style(params)
         self.assertIn('no font file', str(caught.exception))
+
+
+class TestPhase2CrossChecks(unittest.TestCase):
+    """Dec 2026 Phase 2 overhaul: register-vs-PTA mass reconciliation, encoder-vs-joint consistency,
+    and register Commercial tier / Fleet prior weight validation."""
+
+    def test_real_register_and_pta_pass_new_cross_checks(self):
+        params = Params()
+        reg_path = absolute(params.data.register)
+        files = {n: real_parts_file(n) for n in TYPE_FOLDERS}
+        if not all(os.path.exists(p) for p in [reg_path, *files.values()]):
+            self.skipTest('register or parts files not on disk')
+        register = schemas.read_register(reg_path)
+        aparts = {n: schemas.read_parts_taken_apart(p) for n, p in files.items()}
+        self.assertEqual([f.text for f in schemas.check_register_pta_mass(register, aparts, params)], [])
+        for n, apart in aparts.items():
+            self.assertEqual([f.text for f in schemas.check_encoder_joint_consistency(apart)], [], msg=n)
+
+    def test_register_pta_mass_mismatch_is_caught(self):
+        import dataclasses
+        params = Params()
+        reg_path = absolute(params.data.register)
+        p1 = real_parts_file(1)
+        if not (os.path.exists(reg_path) and os.path.exists(p1)):
+            self.skipTest('register or type 1 parts file not on disk')
+        register = schemas.read_register(reg_path)
+        apart = schemas.read_parts_taken_apart(p1)
+        # Perturb first taken-apart type 1 robot mass in register by +10 kg
+        perturbed = []
+        changed = False
+        for r in register:
+            if not changed and r.taken_apart and r.taken_apart in apart.robots and None not in r.mass:
+                perturbed.append(dataclasses.replace(r, mass=(r.mass[0] + 10, r.mass[1] + 10, r.mass[2] + 10)))
+                changed = True
+            else:
+                perturbed.append(r)
+        self.assertTrue(changed)
+        faults = schemas.check_register_pta_mass(perturbed, {1: apart}, params)
+        self.assertEqual(len(faults), 1)
+        self.assertIn('differs from parts_taken_apart.xlsx mean', faults[0].text)
+
+    def test_stale_encoder_count_is_caught(self):
+        import dataclasses
+        p1 = real_parts_file(1)
+        if not os.path.exists(p1):
+            self.skipTest('type 1 parts file not on disk')
+        apart = schemas.read_parts_taken_apart(p1)
+        enc = next(s for s in apart.sensors if s.name == 'Encoder' and s.count is not None
+                   and all(j.share is None for j in apart.joints if j.robot == s.robot))
+        bad_sensors = [dataclasses.replace(s, count=s.count + 10) if s is enc else s for s in apart.sensors]
+        bad_apart = dataclasses.replace(apart, sensors=bad_sensors)
+        faults = schemas.check_encoder_joint_consistency(bad_apart)
+        self.assertTrue(any(enc.robot in f.text and 'encoders' in f.text for f in faults), faults)
+
+    def test_invalid_commercial_tier_and_prior_weight_caught(self):
+        import openpyxl
+        params = Params()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'register.xlsx')
+            build_register(path)
+            wb = openpyxl.load_workbook(path)
+            ws = wb['Robots']
+            ws.cell(2, 18, 'bogus_tier')
+            ws.cell(2, 19, 1.5)
+            wb.save(path)
+            reg = schemas.read_register(path)
+        faults = [f.text for f in schemas.check_register(reg, params, {})]
+        self.assertTrue(any('commercial tier' in t.lower() for t in faults), faults)
+        self.assertTrue(any('fleet prior weight' in t.lower() for t in faults), faults)

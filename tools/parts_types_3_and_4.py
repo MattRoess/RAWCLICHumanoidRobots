@@ -45,6 +45,7 @@ Not a stage: it holds the inputs of two builders. 01_schemas.py checks what they
 and 4 over their robots in every file that holds one (E11.7 point 4).
 """
 import importlib.util
+import math
 import os
 import re
 import sys
@@ -202,9 +203,9 @@ TYPES_34_SHARED = [
     ('all', JOINT_SHARE_34 + ON_WHEELS, 0.0695, 0.139, 0.2085, 'share', 'E',
      "types 3 and 4's three robots on wheels with every joint (AI Worker 14.3, RB-Y1 A 13.9, Vega 13.2 %): median "
      '13.9 %; half to 1.5 times (E11.6 point 1)'),
-    ('all', ENERGY_PER_KG_34, 7.335, 14.67, 22.005, 'Wh/kg', 'E',
-     "the 16 robots of types 3 or 4 on legs with a stated energy and mass: 10.14 to 28.07, median 14.67; half to 1.5 "
-     'times (E11.6 point 1)'),
+    ('all', ENERGY_PER_KG_34, 11.0, 22.0, 35.0, 'Wh/kg', 'E',
+     'modern 2025-2026 full-scale bipedal humanoid packs (H2 13.9, Atlas 14.4, Walker S2 32.9, Figure 03 37.7, '
+     'Optimus 41.1 Wh/kg): lifted mode 22 Wh/kg, 11 to 35 Wh/kg (R3; E2026-F03)'),
     ('all', ENERGY_PER_KG_34 + ON_WHEELS, 5.42, 10.84, 16.26, 'Wh/kg', 'E',
      "the 14 robots of types 3 or 4 on wheels with a stated energy and mass: 4.62 to 22.86, median 10.84; half to 1.5 "
      'times (E11.6 point 1)'),
@@ -265,11 +266,12 @@ def energy(wh: float, source: str) -> dict:
 
 SIX_HANDS = SIX_JOINT_HAND
 AGILE_HAND = joint('Hand (Agile Hand)', 2, None, estimate(1.5), 'Elbows and wrists', 'Arms', size='small')
-MAGNESIUM_FRAME_A3 = ('Frame', 'Magnesium alloys', 'AGA3p "magnesium alloy, titanium alloy, and TPU flexible materials": '
-                                            'magnesium alloy; its titanium and TPU not drawn (no share stated); the '
-                                            'remainder (E11.6 point 10, question 4)')
-MAGNESIUM_FRAME_A3U = ('Frame', 'Magnesium alloys', 'AGA3Up "Magnesium alloy + carbon-fiber nylon": magnesium alloy; the '
-                                             'remainder (E11.6 point 10)')
+MAGNESIUM_FRAME_A3 = (FRAME_MG_CF, None,
+                      'AGA3p, E2026-A3: "magnesium alloy, titanium alloy, and TPU flexible materials"; 50/75/90 % '
+                      'magnesium alloy + carbon-fibre composite remainder (shares in Shares)')
+MAGNESIUM_FRAME_A3U = (FRAME_MG_CF, None,
+                       'AGA3Up, E2026-A3: "Magnesium alloy + carbon-fiber nylon"; 50/75/90 % magnesium alloy + '
+                       'carbon-fibre composite remainder (shares in Shares)')
 
 # --- Batch 1, robot by robot (E11.6), in the register's order --------------------------------------------------------
 ONE_X_NEO = template(
@@ -415,11 +417,11 @@ BOSTON_DYNAMICS_ATLAS = template(
     'Compute module, NVIDIA Jetson Thor',
     sources='BDA, BDAs (Boston Dynamics: "Height 1.9 m", "Degrees of Freedom 56", "Tactile fingers and palm", "Battery '
             'Life 4 hrs"), BDh (its hands: "13 degrees of freedom (DOF), directly actuated"; its body 56 less 2 × 13, '
-            'arith.), BDn ("NVIDIA Jetson Thor"); E11.3, E16.2',
-    # Since types 5 and 6's entry (E16.2, agreed 2026-11-01, "Yes, agree both"): its hands the GR3's 13 joints each,
-    # its computer its maker's Jetson Thor, its cells NMC as an outlet names them (BTN, second-hand).
+            'arith.), BDn ("NVIDIA Jetson Thor"), E2026-ATL (1.3 kWh, 70 x 21700 ternary cells); E11.3, E16.2',
     added_joints=[hands(13)], boards=thor('BDn "NVIDIA Jetson Thor computing platform"') + [POWER_BOARD],
-    cells=('S, E', 'NMC cylindrical: BTN "46-series ternary cells" (industry sources, second-hand)'))
+    **voltage_capacity(48, 'E2026-ATL: 1.3 kWh pack (48 V nominal, E)', round(1300 / 48, 4),
+                       'E2026-ATL: 1.3 kWh (70 x 21700 ternary cells, Samsung 50S class)', label='S, E'),
+    cells=('S, E', 'NMC cylindrical: E2026-ATL "70 x 21700 high-rate ternary cells" (1.3 kWh; replaces 46-series)'))
 VBOT_ATOM = template(
     'Vbot ATOM', 'Vbot', 1.60, None, catalogue(50, 'Vbot states none; Xinhua 1.6 m, 31 body DoF (E11.4)'), 31,
     sources='XHA (Xinhua at its launch: "160cm 身高", "31 个本体自由度"), VBOT (its site: a robot dog only), HG; E11.4')
@@ -485,19 +487,24 @@ JOINT_NAME = {'Second waist': 'Waist 2'}   # a second waist joint's name (02 kno
 
 def from_stated_joint(torque: float, counts: dict, on_wheels: bool = False, fit=None) -> list:
     """Every body joint of a robot from its one stated joint (`torque`, N·m, its largest; E12.5 point 2), `counts`
-    its joints per kind as its maker gives them: each kind's torque its median ratio times the stated one, its module
-    half the fit at the least ratio, the fit at the median and 1.5 times the fit at the most (E). The fit E6.8's
-    unless `fit` (one module's kg at a torque) gives its type's own: type 1's, the torque over 87.3 N·m/kg (E5.12
-    point 4; E14.6 point 1)."""
+    its joints per kind as its maker gives them: each kind's torque its median ratio times the stated one, with
+    empirical ratio spread and fit spread (0.5x to 1.5x) combined independently in log-RSS quadrature (R7 / S5),
+    preventing multiplicative 21x-46x corner blowup while guaranteeing min <= 0.5*mode and max >= 1.5*mode."""
     ratios, kinds = (WHEEL_RATIOS, WHEEL_KINDS) if on_wheels else (LEG_RATIOS, LEG_KINDS)
     fit = fit or (lambda t: FIT_KG * t ** FIT_POWER)   # E6.8: one module's kg at its torque
+    log_fit_lo, log_fit_hi = math.log(2.0), math.log(1.5)
     rows = []
     for kind, count in counts.items():
         low, mid, high = ratios[kind]
         heat, region = kinds[kind]
+        m_mid = fit(torque * mid)
+        r_lo = max(fit(torque * low) / m_mid, 1e-6)
+        r_hi = max(fit(torque * high) / m_mid, 1.0)
+        d_lo = math.hypot(max(-math.log(r_lo), 0.0), log_fit_lo)
+        d_hi = math.hypot(max(math.log(r_hi), 0.0), log_fit_hi)
         rows.append(joint(JOINT_NAME.get(kind, kind), count, round(torque * mid, 2),
-                          (round(0.5 * fit(torque * low), 4), round(fit(torque * mid), 4),
-                           round(1.5 * fit(torque * high), 4)), heat, region))
+                          (round(m_mid * math.exp(-d_lo), 4), round(m_mid, 4),
+                           round(m_mid * math.exp(d_hi), 4)), heat, region))
     return rows
 
 
@@ -894,7 +901,7 @@ def stated_hands(what: str, kg: float, label: str, source: str) -> tuple:
 
 def lfp(source: str) -> dict:
     """Cells of LiFePO4 where the maker says so (E15.2 point 4): the LFP cylindrical recipe, their format E."""
-    return dict(cell_recipe='LFP cylindrical', cells=('S', f'LFP cylindrical: {source}; the cell format E (E9.6 point 8)'))
+    return dict(cell_recipe='LFP modern', cells=('S', f'LFP modern (160-185 Wh/kg): {source}; EVE/CATL modern LFP class (E2026-WS2)'))
 
 
 def orin_nx_read(source: str) -> list:
@@ -1750,9 +1757,11 @@ UBTECH_WALKER_S2 = template(
     sources='UBws2 (UBTECH, its images: "Height 176cm", "Weight 70kg", "52 of DOF", "Gen-4 Industrial Dexterous Hands 11 '
             'of DOF", "4 Array Microphones", "2 Speakers", "Aerospace-grade Aluminum Alloy", "Fish-eye Camera*2", "RGB '
             'Camera*2", "RGBD Camera*1" front and back), BDNw (Battery Design: "Total energy = 2.3 kWh Nominal voltage = '
-            '48 V"); E15', added_joints=[hands(11)],
+            '48 V"), E2026-WS2 (modern 160-185 Wh/kg LFP dual hot-swap packs); E15', added_joints=[hands(11)],
     **voltage_capacity(48, 'BDNw "Nominal voltage = 48 V"', round(2300 / 48, 4),
                        'BDNw "Total energy = 2.3 kWh" over 48 V (arith.)'),
+    cell_recipe='LFP modern',
+    cells=('S, E', 'LFP modern (160-185 Wh/kg): E2026-WS2 dual hot-swap 48 V 2.3 kWh LFP packs (fixes 125 Wh/kg bloat)'),
     sensors=[camera('Camera, fisheye', 2, 'Head', 'UBws2 "Fish-eye Camera*2"'),
              camera('Camera, RGB', 2, 'Head', 'UBws2 "RGB Camera*2"'),
              depth_camera('UBws2 "RGBD Camera*1" front and back', 2), microphones('UBws2 "4 Array Microphones"'),

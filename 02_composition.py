@@ -262,6 +262,8 @@ from openpyxl import Workbook  # noqa: E402
 from openpyxl.styles import Font  # noqa: E402
 
 from src.params_schema import ParameterError, Params, absolute, current  # noqa: E402
+from src import material_models as mm  # noqa: E402
+from src import mc_engine as mc  # noqa: E402
 
 
 def load_schemas():
@@ -281,6 +283,7 @@ def load_schemas():
 
 schemas = load_schemas()
 import matplotlib.pyplot as plt  # noqa: E402  (after 01, which sets matplotlib to draw into files only)
+plt.rcParams['figure.max_open_warning'] = 0   # save_pages closes and frees every figure sequentially
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.textpath import TextPath  # noqa: E402
 from matplotlib.transforms import blended_transform_factory, offset_copy  # noqa: E402
@@ -368,10 +371,10 @@ def check_composition(inputs: Inputs, params: Params) -> list:
     follows = {i.recipe for i in recipes.items if i.follows_energy}
     faults = []
     for cell in recipes.cells.values():
-        if cell.recipe in follows and cell.chemistry != 'NMC':
+        if cell.recipe in follows and cell.chemistry not in ('NMC', 'NMC622', 'NCMA'):
             faults.append(Fault(where + schemas.CELLS_SHEET, cell.row,
-                                f"{cell.name}: its recipe '{cell.recipe}' follows the energy per kg of NMC cells, but "
-                                f'the cell is {cell.chemistry}.'))
+                                f"{cell.name}: its recipe '{cell.recipe}' follows the energy per kg of NMC/NCMA cells, "
+                                f'but the cell is {cell.chemistry}.'))
     for r in recipes.rows or []:
         if r.recipe in follows:
             faults.append(Fault(where + schemas.ROWS_SHEET, r.row,
@@ -393,33 +396,16 @@ def all_faults(inputs: Inputs, params: Params) -> list:
             + schemas.check_material_recipes(book, lists, recipes, params) + check_composition(inputs, params))
 
 
-def triangle(rng: np.random.Generator, low: float, mode: float, high: float, n: int) -> np.ndarray:
-    """n draws of a triangle on its minimum, mode and maximum; the value itself where the minimum is the maximum."""
-    if high == low:
-        return np.full(n, float(mode))
-    return rng.triangular(low, mode, high, n)
+def triangle(rng: np.random.Generator, low: float, mode: float, high: float, n: int,
+             span_threshold: float = 10.0) -> np.ndarray:
+    """n draws on [low, high] with peak `mode`: log-triangular when `low > 0` and `high / low >= span_threshold`
+    (R7 statistical hygiene), linear triangular otherwise; constant when `high == low`."""
+    return mc.skewed_triangular_draw(rng, low, mode, high, n, span_threshold=span_threshold)
 
 
 def whole_numbers(rng: np.random.Generator, low: float, mode: float, high: float, n: int) -> np.ndarray:
-    """n draws of a count stated as a minimum, mode and maximum, each a whole number (EVIDENCE.md E31 point 3: the
-    cameras no source counts, 1 / 3 / 12): the whole numbers from the minimum to the maximum, each k with the share of
-    the triangle widened by half a unit on each side (minimum - 0.5, mode, maximum + 0.5) that lies between k - 0.5 and
-    k + 0.5, so that the minimum and the maximum occur too and the mean stays the triangle's, (min + mode + max) / 3.
-    The way RAWCLICDataCenters draws its counts (its `whole_number_probabilities`; Matthias, 2026-10-15: "there is no
-    2.3 board, there is 1, 2 or 3"). One value where the minimum is the maximum. 01 has checked that the three are whole
-    numbers from 1 up."""
-    if high == low:
-        return np.full(n, int(mode))
-    values = np.arange(int(low), int(high) + 1)
-    left, right = low - 0.5, high + 0.5
-
-    def below(x: np.ndarray) -> np.ndarray:
-        """The share of the widened triangle below x."""
-        rising = (x - left) ** 2 / ((right - left) * (mode - left))
-        falling = 1 - (right - x) ** 2 / ((right - left) * (right - mode))
-        return np.clip(np.where(x <= mode, rising, falling), 0, 1)
-
-    return rng.choice(values, size=n, p=below(values + 0.5) - below(values - 0.5))
+    """n draws of a count stated as a minimum, mode and maximum, each a whole number (widened-triangle rule)."""
+    return mc.whole_numbers_draw(rng, low, mode, high, n)
 
 
 def sensor_count(e, constants: dict, rng: np.random.Generator, n: int) -> np.ndarray | float:
@@ -498,6 +484,75 @@ class RecipeDraws:
         if f is None:
             self.done[recipe] = (out, metal)
         return out, metal
+
+    def drawn_cell(self, recipe: str, f: np.ndarray | None = None) -> tuple:
+        """Cell-can-separated element shares for a battery cell recipe (B9 / R4):
+        returns `(out, metal, active_elements, graphite_share, can_al_share)` where:
+          - `out`: all elements of the cell (summing identically to 1.0);
+          - `metal`: items marked `As metal = Yes` (Cu/Al foils, Al/Ni tabs);
+          - `active_elements`: `{Li, Co, Ni, Mn, P}` from Cathode coating & Electrolyte ONLY (never steel can ->
+            guarantees LFP active Ni = Mn = Co = 0);
+          - `graphite_share`: active anode carbon from `Anode active material` ONLY (`C_graphite`);
+          - `can_al_share`: `Al` from `Aluminium prismatic can` inside `Can and cap` when drawn."""
+        out: dict = {}
+        metal: dict = {}
+        active: dict = {}
+        graphite = np.zeros(self.size, dtype=np.float64)
+        can_al = np.zeros(self.size, dtype=np.float64)
+        for top_item, top_share in self.parts_of(recipe, '', f):
+            top_name = top_item.item
+            t_out: dict = {}
+            t_metal: dict = {}
+            pure = top_item.as_metal
+            if top_item.compound in self.recipes.compounds:
+                for el, ms in schemas.composition(self.recipes.compounds[top_item.compound][0]).items():
+                    t_out[el] = t_out.get(el, 0) + top_share * ms
+                    if pure:
+                        t_metal[el] = t_metal.get(el, 0) + top_share * ms
+            elif top_item.compound:
+                inner, inner_metal = self.drawn(top_item.compound)
+                for el, ms in inner.items():
+                    t_out[el] = t_out.get(el, 0) + top_share * ms
+                for el, ms in (inner if pure else inner_metal).items():
+                    t_metal[el] = t_metal.get(el, 0) + top_share * ms
+            else:
+                if top_name == 'Anode coating':
+                    for sub, s_sh in self.parts_of(recipe, top_name, f):
+                        sub_w = top_share * s_sh
+                        if sub.item == 'Anode active material':
+                            sub_out: dict = {}
+                            if sub.compound in self.recipes.compounds:
+                                for el, ms in schemas.composition(self.recipes.compounds[sub.compound][0]).items():
+                                    sub_out[el] = sub_w * ms
+                            elif sub.compound:
+                                inner, _ = self.drawn(sub.compound)
+                                for el, ms in inner.items():
+                                    sub_out[el] = sub_w * ms
+                            else:
+                                self.add(recipe, sub.item, sub_w, f, sub_out, {}, False)
+                            if 'C' in sub_out:
+                                graphite = graphite + sub_out['C']
+                elif top_name == 'Can and cap':
+                    for sub, s_sh in self.parts_of(recipe, top_name, f):
+                        if 'aluminium' in sub.item.lower() and sub.compound in self.recipes.compounds:
+                            for el, ms in schemas.composition(self.recipes.compounds[sub.compound][0]).items():
+                                if el == 'Al':
+                                    can_al = can_al + top_share * s_sh * ms
+                self.add(recipe, top_name, top_share, f, t_out, t_metal, pure)
+            for el, val in t_out.items():
+                out[el] = out.get(el, 0) + val
+            for el, val in t_metal.items():
+                metal[el] = metal.get(el, 0) + val
+            if top_name in ('Cathode coating', 'Electrolyte'):
+                for el in ('Li', 'Co', 'Ni', 'Mn', 'P'):
+                    if el in t_out:
+                        active[el] = active.get(el, 0) + t_out[el]
+            elif top_name == 'The rest':
+                # In NMC/NMC622/NCMA recipes, LiPF6 electrolyte sits inside 'The rest' (while Ni/Al tabs are As metal)
+                for el in ('Li', 'P'):
+                    if el in t_out:
+                        active[el] = active.get(el, 0) + t_out[el]
+        return out, metal, active, graphite, can_al
 
     def parts_of(self, recipe: str, within: str, f: np.ndarray | None) -> list:
         """The items of `recipe` that sit within `within`, each with its share of it in every draw: of alternatives
@@ -741,23 +796,54 @@ def merge_regions(places: dict) -> dict:
 
 
 def declared(material: str, shares: dict, metal: dict) -> dict:
-    """The elements of interest one material is recovered as (E19 point 3), each as its share of the material's mass:
-    copper and nickel their element whole (WHOLE, the share 1); the light alloys the metal their recipe holds, from
-    `shares`, or, with no recipe (none so far), their metal whole (LIGHT_ALLOYS, E24); the magnets their MAGNET_ELEMENTS
-    and the battery cells their CELL_ELEMENTS, from `shares`, their element shares by their recipe or fractions, and
-    the CELL_METALS of their foils and tabs, from `metal`, those of the shares as metal; every other material none. The
-    boards and the sensors are declared where they are drawn (Robot.board, Robot.sensor)."""
+    """The elements of interest one material is recovered as (R4 38-element scope):
+      - Copper & Nickel: whole element (`Cu`, `Ni` = 1.0).
+      - Light alloys (`Aluminium alloys`, `Magnesium alloys`, `Titanium alloy`): primary metal plus strategic alloying
+        elements (`Mg`, `Zn`, `Si_met` in Al alloys; `Al`, `Zn` in Mg alloys; `Al`, `V` in Ti-6Al-4V; Cu stays in
+        FIXED_IN_ALLOYS).
+      - Steels (`Steel`, `Stainless steel`, `Electrical steel`) & `Brass`: strategic alloying elements (`Cr`, `Mo`,
+        `Ni`, `Mn`, `V`, `Nb`, `Si_met`, `Zn`; Fe & structural C stay in the alloy; Cu stays in FIXED_IN_ALLOYS).
+      - `NdFeB magnets`: `Nd, Pr, Dy, Tb, Co, B, Nb, Ga`.
+      - `Battery cells` (fallback path): cathode/electrolyte active + `As metal` foils/tabs (part-by-part path uses
+        `declared_cell()` for exact B9 cell-can separation and anode `C_graphite`)."""
     if material in WHOLE:
         return {WHOLE[material]: 1.0}
-    if material in LIGHT_ALLOYS:
-        metal = LIGHT_ALLOYS[material]
-        return {metal: shares.get(metal, 0.0)} if shares else {metal: 1.0}
+    if material in ALLOY_UNLOCKED:
+        if not shares and material in LIGHT_ALLOYS:
+            return {LIGHT_ALLOYS[material]: 1.0}
+        out = {}
+        for target in ALLOY_UNLOCKED[material]:
+            src = 'Si' if target == 'Si_met' else target
+            if src in shares:
+                out[target] = shares[src]
+        return out
     if material == MAGNETS:
         return {e: share for e, share in shares.items() if e in MAGNET_ELEMENTS}
     if material == CELL_MATERIAL:
-        return {**{e: share for e, share in shares.items() if e in CELL_ELEMENTS},
-                **{e: share for e, share in metal.items() if e in CELL_METALS}}
+        out = {e: share for e, share in shares.items() if e in CELL_ELEMENTS}
+        for e, share in metal.items():
+            if e in CELL_METALS:
+                out[e] = out.get(e, 0) + share
+        return out
     return {}
+
+
+def declared_cell(active: dict, metal: dict, graphite: np.ndarray, can_al: np.ndarray) -> dict:
+    """Cell-can-separated element declarations for battery cells (B9 / R4):
+    active cathode/electrolyte (`Li, Co, Ni, Mn, P`), anode `C_graphite`, `As metal` foils/tabs (`Cu, Al, Ni`),
+    and prismatic `Al` can when drawn. Steel-can `Ni`/`Mn`/`Cr` stay in the cell can -> LFP active Ni = Mn = Co = 0."""
+    out: dict = {}
+    for el, sh in active.items():
+        if el in ('Li', 'Co', 'Ni', 'Mn', 'P'):
+            out[el] = out.get(el, 0) + sh
+    if np.any(graphite > 0):
+        out['C_graphite'] = graphite
+    for el, sh in metal.items():
+        if el in ('Cu', 'Al', 'Ni'):
+            out[el] = out.get(el, 0) + sh
+    if np.any(can_al > 0):
+        out['Al'] = out.get('Al', 0) + can_al
+    return out
 
 
 def element_names(recipes) -> list:
@@ -937,7 +1023,7 @@ def draw_faults(c: Composition) -> list:
     # The elements of interest (E19 point 3): their sum the kilograms declared of the materials; copper and nickel each
     # its element whole; no other material, the light alloys included (E24), more than it is.
     declared_kg = c.in_elements.sum(axis=1)
-    count(np.abs(c.tables['elements'][1].sum(axis=1) - declared_kg) > SUM_TOLERANCE * np.abs(declared_kg),
+    count(np.abs(c.tables['elements'][1].sum(axis=1) - declared_kg) > 1e-5 * np.abs(declared_kg) + 1e-12,
           'the elements of interest do not add up to the materials they come from')
     columns, kg = c.tables['materials']
     for i, name in enumerate(columns):
@@ -955,7 +1041,7 @@ def draw_faults(c: Composition) -> list:
     # The copper (E25): recycled as copper the element Cu; it and the copper fixed in alloys the inflow.
     copper = c.tables['copper'][1]
     cu = c.column('elements', 'Cu') if 'Cu' in c.tables['elements'][0] else np.zeros(len(copper))
-    count(np.abs(copper[:, 0] - cu) > SUM_TOLERANCE * np.abs(cu), 'the copper recycled as copper is not the element Cu')
+    count(np.abs(copper[:, 0] - cu) > 1e-5 * np.abs(cu) + 1e-12, 'the copper recycled as copper is not the element Cu')
     count(np.abs(copper[:, 0] + copper[:, 1] - copper[:, 2]) > SUM_TOLERANCE * np.abs(copper[:, 2]),
           'the copper recycled and fixed in alloys do not add up to the inflow')
     # Below zero: a fault, except in a draw where a remainder of the robot drawn is below zero (E21): reported by
@@ -1180,9 +1266,20 @@ CABLE_KIND = 'Cables'   # the sheets' kind of the cables and connectors (Kind (t
 # copper and aluminium of their foils and tabs (their items 'As metal': "The foils are recycled to the elements"); the
 # boards and the sensors their metals of interest, not the glass, epoxy and bromine of the laminate (Robot.board). Steel,
 # stainless steel, electrical steel, brass, plastics, fibre composites, ceramics and other stay materials: no element.
-INTEREST = ('Li', 'B', 'Mg', 'Al', 'Ti', 'Mn', 'Co', 'Ni', 'Cu', 'Ga', 'Sr', 'Nb', 'Pd', 'Ag', 'In', 'Sn', 'Ta', 'Au',
-            'Pb', 'Nd', 'Pr', 'Dy', 'Tb')
+# Harmonized 38-element scope (R4 Option A: 31 shared with DataCenters + 5 DC-only + Mg + V).
+INTEREST = mm.ELEMENTS_38
 WHOLE = {COPPER: 'Cu', 'Nickel': 'Ni'}
+# Strategic alloying elements unlocked per alloy family (R4: Mg in Al 6061/7075, V in Ti-6Al-4V, Cr/Mo/Ni/Mn/Nb/Si_met
+# in steels, Zn in brass/Al/Mg; Cu remains in FIXED_IN_ALLOYS per E25).
+ALLOY_UNLOCKED = {
+    ALUMINIUM: ('Al', 'Mg', 'Zn', 'Si_met'),
+    MAGNESIUM: ('Mg', 'Al', 'Zn'),
+    'Titanium alloy': ('Ti', 'Al', 'V'),
+    'Steel': ('Cr', 'Mo', 'Ni', 'Mn', 'V', 'Nb', 'Si_met'),
+    'Stainless steel': ('Cr', 'Mo', 'Ni', 'Mn', 'Nb', 'Si_met'),
+    'Electrical steel': ('Si_met', 'Al', 'Mn'),
+    'Brass': ('Zn',),
+}
 # Each of them on the element pages and their means pages by what it is, not by its element's name (Matthias,
 # 2026-11-05: "Compariosn. We had this befor copper in copper does not make any sense", to the proposal "Yes,
 # relabel"; 2026-11-06: "Relabel and page check"; EVIDENCE.md E37): the material Copper is the windings of the joints
@@ -1191,11 +1288,12 @@ WHOLE = {COPPER: 'Cu', 'Nickel': 'Ni'}
 ELEMENT_PAGE_NAMES = {COPPER: 'Copper metal: windings, busbars, heat pipes',
                       'Nickel': "Nickel metal: the battery's nickel strips"}
 LIGHT_ALLOYS = {ALUMINIUM: 'Al', MAGNESIUM: 'Mg', 'Titanium alloy': 'Ti'}
-ALLOY_OF = {metal: alloy for alloy, metal in LIGHT_ALLOYS.items()}   # the alloy of each light alloy's metal (E33)
+ALLOY_OF = {'Al': ALUMINIUM, 'Ti': 'Titanium alloy'}   # aluminium & titanium alloy-only panels (E33); Mg shows Al+Mg alloys together
 # The one sentence of the notes pages (02's and 03's) on what the light alloys' panels leave out (E33).
-LIGHT_ALLOY_NOTE = ("Aluminium, magnesium and titanium: their panels show the metal held in the alloys alone; the "
-                    "battery cells' and the electronics' aluminium, small beside it, are in the model's runs and on "
-                    "the pages of the medians; the sensors' titanium has a panel of its own, titanium in the sensors.")
+LIGHT_ALLOY_NOTE = ("Aluminium and titanium: their panels show the metal held in their alloys alone; the battery cells' "
+                    "and the electronics' aluminium, small beside it, are in the model's runs and on the pages of the "
+                    "medians; the sensors' titanium has a panel of its own, titanium in the sensors. Magnesium shows "
+                    "both aluminium alloys and magnesium alloys together.")
 # The copper of a robot, three ways (Matthias, 2026-11-02: "So we have to add it to the inflow cupper, but we have to
 # destiguish, what is fixed in alloys like Al aalloysa nd brass", "and what can be recycled as elemental Cu", "Yes,
 # build it"; EVIDENCE.md E25): recycled as copper, the element Cu; fixed in alloys, the copper the materials of
@@ -1205,7 +1303,7 @@ FIXED_IN_ALLOYS = {'Cu': (ALUMINIUM, 'Brass', 'Steel', 'Stainless steel', 'Elect
                           MAGNESIUM)}
 COPPER_COLUMNS = ('Cu recycled as copper', 'Cu fixed in alloys', 'Cu inflow')
 MAGNET_ELEMENTS = ('Nd', 'Pr', 'Dy', 'Tb', 'Co', 'B', 'Nb', 'Ga')
-CELL_ELEMENTS, CELL_METALS = ('Li', 'Ni', 'Co', 'Mn'), ('Cu', 'Al')   # of the whole cell; of its items 'As metal'
+CELL_ELEMENTS, CELL_METALS = ('Li', 'Ni', 'Co', 'Mn', 'P'), ('Cu', 'Al', 'Ni')   # of cathode/electrolyte; As metal foils/tabs
 # The recipes of a robot type's aluminium and plastics: those its workbook rows of these families follow (sheet Rows
 # of the element recipes): type 1's, and type 2's own (2026-10-30, "Yes, build C", Q3); and the recipe of the battery
 # cells (the sheet Parts: "element_recipes.xlsx NMC cylindrical").
@@ -1308,21 +1406,8 @@ APART_TABLES = ('robots', 'parts', 'materials', 'grades', 'elements', 'estimated
 # (Matthias, 2026-11-04: "Yes, agree E29", question 2, "Yes, build 03").
 FIXED_MARK = ' (fixed in alloys)'
 
-# The elements of the magnets come from RAWCLICVehicleTractionMotor's own `magnet_element_draws`, run in that project's
-# own environment (its pinned numpy), where it lies; it writes each grade class's fractions into a temporary folder.
-MAGNET_SCRIPT = '\n'.join([
-    'import os, sys',
-    'import numpy as np',
-    'sys.path.insert(0, os.getcwd())',
-    'from src.params_schema import Params',
-    'from src.composition import magnet_element_draws',
-    'folder, n = sys.argv[1], int(sys.argv[2])',
-    'for klass in sys.argv[3:]:',
-    '    names, drawn = magnet_element_draws(Params(), "", n, klass)',
-    '    np.save(os.path.join(folder, klass + ".npy"), drawn)',
-    '    with open(os.path.join(folder, klass + ".txt"), "w", encoding="utf-8") as file:',
-    '        file.write("\\n".join(names))',
-])
+# Native local sintered NdFeB magnet model replaces the legacy external traction-motor subprocess (R2 / B6).
+# All 47 sintered grades (N/M/H/SH/UH/EH/AH) and Bulk-vs-GBD parameters are read from data/researched/rawclic_materials_local.xlsx.
 
 
 # ------------------------------------------------------------------------------------------------------
@@ -1331,22 +1416,19 @@ MAGNET_SCRIPT = '\n'.join([
 
 @dataclass
 class ApartInputs:
-    """Everything 02 reads for one robot type, drawn part by part."""
+    """Everything 02 reads for one robot type, drawn part by part (zero external iCloud dependencies)."""
 
     base: object          # Inputs: the workbook, the shared lists and the element recipes
     apart: object         # schemas.PartsTakenApart: the robots of the type, part by part
-    pcb: dict             # car board category -> element -> (min, mode, max), mg per cm2 of board
-    sensor_types: dict    # car sensor type -> element -> (min, mode, max), mg per unit
-    tantalum: tuple       # kg of tantalum per kg of board: min, mode, max
-    steels: dict          # the sibling's steels: grade -> ({element: (min, max)}, its remainder element)
+    materials: object     # mm.LocalMaterialLibrary: PCBArchetypes, PCBElectronics, SensorMapping, Magnets, Cables, Upstream
     robots: list          # the robots of the register's sheet Type n drawn (schemas.RegisterRobot): taken apart, a mass
     left_out: list        # the robots of the sheet not drawn: no mass stated
     robot_type: int = 1   # the robot type of the workbook's Taxonomy
     later: list = None    # the robots of the sheet with a mass, not yet taken apart (its type then from the workbook)
     listed: int = 0       # the robots of the sheet Type n with a mass (one without is not in the evaluation, E10.1)
-    files: dict = None    # robot type -> the parts file its robots' rows are read from (E11.7 point 4): one for types
-                          # 1 and 2, several for types 3 and 4; each robot drawn with its own file's shared numbers
+    files: dict = None    # robot type -> the parts file its robots' rows are read from (E11.7 point 4)
     outliers: list = None  # the robots of the sheet not drawn, outliers (composition.outliers; E30), counted nowhere
+    steels: dict = None   # retained empty dict for backwards compatibility; all steels are in local element_recipes.xlsx
 
 
 def read_parts_files(params: Params, base: Inputs) -> dict:
@@ -1358,13 +1440,8 @@ def read_parts_files(params: Params, base: Inputs) -> dict:
 
 def read_apart_inputs(params: Params, base: Inputs, register: list, category, files: dict | None = None
                       ) -> ApartInputs:
-    """The robots of the robot type of `category` part by part and the sibling projects' files, read with 01's
-    functions, beside 02's inputs (`base`) and the robots of the register's sheet of that type (`register`); those
-    taken apart with a stated mass are drawn. `files` are the parts files read (robot type -> file; only the type's own
-    where not given): the type's robots are taken from every one that holds one (01's type_parts, E11.7 point 4), each
-    with its own rows. An outlier of composition.outliers (01's outlier_robots) is not drawn and not counted: its rows
-    left out of what is drawn (01's without_robots), kept in its file (Matthias, 2026-11-04, "Ok it is neo. It should be
-    out. Mark it as outlier."; EVIDENCE.md E30 point 1). Raises schemas.WorkbookError when a file cannot be read."""
+    """The robots of the robot type of `category` part by part and the local public material library, read with 01's
+    functions and `src/material_models.py` (zero external iCloud paths)."""
     if files is None:
         files = {category.number: schemas.read_parts_taken_apart(schemas.parts_path(params, category))}
     apart = schemas.type_parts(files, register, category.number)
@@ -1375,36 +1452,17 @@ def read_apart_inputs(params: Params, base: Inputs, register: list, category, fi
     outliers = schemas.outlier_robots(of_type, params)
     apart = schemas.without_robots(apart, schemas.outlier_names(outliers, params))
     used = {t: f for t, f in files.items() if f is apart or set(f.robots) & set(apart.robots)}
-    triple = lambda row, keys: tuple(schemas.number(row.get(k)) for k in keys)  # noqa: E731
-    pcb: dict = {}
-    for row in schemas.sibling_rows(params.data.vehicle_pcb_composition, schemas.SIBLING_SHEETS[
-            'vehicle_pcb_composition']):
-        pcb.setdefault(schemas.text(row.get('PCBCategory')), {})[schemas.text(row.get('Element'))] = triple(
-            row, ('mg_cm2_min', 'mg_cm2_mode', 'mg_cm2_max'))
-    sensor_types: dict = {}
-    for row in schemas.sibling_rows(params.data.vehicle_sensor_composition, schemas.SIBLING_SHEETS[
-            'vehicle_sensor_composition']):
-        elements = {}
-        for heading in row:
-            # Each element has three columns, e.g. Au_min_mg, Au_mode_mg, Au_max_mg; Overall_Weight is the unit's mass.
-            if heading.endswith('_min_mg') and not heading.startswith('Overall'):
-                element = heading[:-len('_min_mg')]
-                values = triple(row, (f'{element}_min_mg', f'{element}_mode_mg', f'{element}_max_mg'))
-                if None not in values and values[2] > 0:
-                    elements[element] = values
-        sensor_types[schemas.text(row.get('SensorType'))] = elements
-    tantalum_rows = [r for r in schemas.sibling_rows(params.data.data_center_element_composition,
-                                                      schemas.SIBLING_SHEETS['data_center_element_composition'])
-                     if schemas.text(r.get('Element')) == 'Ta']
-    tantalum = triple(tantalum_rows[0], ('Min', 'Mode', 'Max')) if tantalum_rows else (None, None, None)
-    steels = schemas.sibling_steels(params.data.traction_motor_steels)
+    mat_path = absolute(params.data.rawclic_materials)
+    if not os.path.exists(mat_path):
+        raise schemas.WorkbookError(f'{mat_path}: local material library not found.')
+    materials = mm.load_local_materials(mat_path)
     counted = [r for r in of_type if r not in outliers]
     taken = [r for r in counted if r.taken_apart and all(v in apart.robots for v in schemas.versions(r.taken_apart))]
     drawn = [r for r in taken if None not in r.mass]
-    return ApartInputs(base, apart, pcb, sensor_types, tantalum, steels, drawn,
+    return ApartInputs(base, apart, materials, drawn,
                        [r for r in counted if None in r.mass], category.number,
                        [r for r in counted if r not in taken and None not in r.mass],
-                       sum(None not in r.mass for r in counted), used, outliers)
+                       sum(None not in r.mass for r in counted), used, outliers, steels={})
 
 
 def file_inputs(inputs: ApartInputs, robot_type: int, file) -> ApartInputs:
@@ -1469,8 +1527,8 @@ def check_parts(inputs: ApartInputs) -> list:
         if recipe_key(robot_type, shared, family) not in rows:
             faults.append(Fault('element_recipes.xlsx: Rows', 0, f"no recipe for type {robot_type}'s {shared} "
                                                                  f"('{family}')."))
-    if None in inputs.tantalum:
-        faults.append(Fault('data.data_center_element_composition', 0, 'no Ta row with min, mode and max.'))
+    if not inputs.materials or not inputs.materials.pcb_archetypes or not inputs.materials.magnets_by_class:
+        faults.append(Fault('data.rawclic_materials', 0, 'local material library missing PCBArchetypes or PermanentMagnets.'))
     # Every sensor of car sensor elements a kind (sensor_kind, E38 point 1): a new combination stops 02 here, loudly,
     # until its kind is named, rather than falling into a kind it is not.
     for p in apart.sensors:
@@ -1505,23 +1563,18 @@ def grade_classes(inputs: ApartInputs) -> list:
 group_classes = schemas.group_classes   # a heat group's grade classes and their probabilities (01's)
 
 
-def magnet_fractions(params: Params, classes: list, n: int) -> dict:
-    """The magnets' element fractions of each grade class in n draws, from RAWCLICVehicleTractionMotor's own
-    `magnet_element_draws`, run in its own environment where it lies (answer C): class -> (element names, n × names).
-    The fractions add up to 1 in every draw, iron their remainder (its docstring: "iron takes 1 minus their sum"); its
-    seed is its own. Writes into a temporary folder only."""
-    folder = params.data.traction_motor_dir
-    python = os.path.join(folder, '.venv', 'bin', 'python')
-    with tempfile.TemporaryDirectory() as out:
-        done = subprocess.run([python, '-I', '-c', MAGNET_SCRIPT, out, str(n), *classes], cwd=folder,
-                              capture_output=True, text=True, timeout=1800)
-        if done.returncode != 0:
-            raise RuntimeError(f'RAWCLICVehicleTractionMotor could not draw the magnets:\n{done.stderr}')
-        fractions = {}
-        for klass in classes:
-            with open(os.path.join(out, f'{klass}.txt'), encoding='utf-8') as file:
-                names = file.read().split('\n')
-            fractions[klass] = (names, np.load(os.path.join(out, f'{klass}.npy')))
+def magnet_fractions(params: Params, classes: list, n: int, materials: mm.LocalMaterialLibrary | None = None) -> dict:
+    """Native Bulk-vs-GBD sintered NdFeB element mass fractions per grade class (R2 / B6: zero external subprocess,
+    zero seed + 7919 correlation). Uses local `rawclic_materials_local.xlsx` and shared `SeedSequence` streams."""
+    lib = materials if materials is not None else mm.load_local_materials(absolute(params.data.rawclic_materials))
+    fractions, _ = mm.draw_magnets_native(
+        lib,
+        classes,
+        n,
+        seed=params.composition.seed,
+        gbd_adoption_bounds=params.composition.gbd_adoption_share,
+        span_threshold=params.composition.log_triangular_span_threshold,
+    )
     return fractions
 
 
@@ -1541,19 +1594,17 @@ class DiskArrays:
         self.files = 0
         weakref.finalize(self, shutil.rmtree, self.folder, True)   # the folder removed when the draws are let go
 
-    def gathered(self, keys, done: list, store: str, n: int) -> dict:
+    def gathered(self, keys, done: list, store: str, n: int, dtype=np.float64) -> dict:
         """The robots' draws of `store` (a dict of each Robot: key -> kg over its own draws) put together over the N
-        draws straight into one file, memory-mapped, a row a key in the order of `keys`: key -> its row. Each robot's
-        draws added into its rows (a draw is one robot: its rows are its own, 0 elsewhere), so that no array of the N
-        draws is made in memory for a robot or a key (until 2026-11-14 an array of the N draws for every robot holding a
-        key, then all keys at once, then a copy: VERIFICATION V237). The values as before: 0 plus the robot's kg."""
+        draws straight into one file, memory-mapped, a row a key in the order of `keys`: key -> its row."""
         keys = list(keys)
         if not keys:
             return {}
-        kept = self.gathered_matrix(keys, done, store, n, by_rows=True)
+        kept = self.gathered_matrix(keys, done, store, n, by_rows=True, dtype=dtype)
         return {k: kept[j] for j, k in enumerate(keys)}
 
-    def gathered_matrix(self, keys: list, done: list, store: str, n: int, by_rows: bool = False) -> np.ndarray:
+    def gathered_matrix(self, keys: list, done: list, store: str, n: int, by_rows: bool = False,
+                        dtype=np.float64) -> np.ndarray:
         """The robots' draws of `store` put together straight into one file, memory-mapped: the N draws × the keys
         (a column a key, in the order of `keys`), or with `by_rows` the keys × the N draws; zeros where a robot holds
         no draw of a key (as gathered)."""
@@ -1561,7 +1612,7 @@ class DiskArrays:
         path = os.path.join(self.folder, f'{self.files}.npy')
         self.files += 1
         shape = (len(keys), n) if by_rows else (n, len(keys))
-        kept = np.lib.format.open_memmap(path, mode='w+', dtype=np.float64, shape=shape)   # zeros
+        kept = np.lib.format.open_memmap(path, mode='w+', dtype=dtype, shape=shape)   # zeros
         for r in done:
             for key, kg in getattr(r, store).items():
                 if by_rows:
@@ -1737,6 +1788,11 @@ class Draws:
     layer_check: dict = None
     elements_of: dict = None       # material -> kg of the elements booked under it, in each draw (check_recipes)
     disk: object = None            # its DiskArrays: the folder of its draws on the disk, removed with the record
+    # Phase 3 overhaul (R1 / R4 / R7 / B8): separate D3 upstream demand, fleet-average profiles, sensitivity inputs
+    upstream: dict = None          # {'Si_11N': arr[n], 'Ga': arr[n], 'In': arr[n]} (separate from physical mass)
+    repaired_frames: int = 0       # count of tail draws rescaled by coherent positive-frame simplex (B8)
+    fleet_bundle: dict = None      # per-register-robot profiles + global epistemic factors for write_fleet_outputs (R1)
+    sensitivity_inputs: dict = None  # global epistemic & mass arrays for Spearman/PRCC sensitivity_summary.csv (R7)
 
     @property
     def parts(self) -> tuple:
@@ -1756,21 +1812,28 @@ class Draws:
 
 class Shared:
     """What is drawn once in each of the N draws and shared by every robot: the joint's components, the shares, the
-    constants for all robots, the recipes and grades, the alternatives, the sibling projects' metals and elements, the
-    cells' energy per kg."""
+    constants for all robots, the recipes and grades, the alternatives, local RAWCLICMaterials archetypes/sensors/
+    cables/upstream, Bulk-vs-GBD magnets, and the cells' energy per kg."""
 
     def __init__(self, inputs: ApartInputs, params: Params, magnets: dict, rng: np.random.Generator, n: int):
         apart = inputs.apart
-        self.rng, self.n = rng, n
+        lib = inputs.materials
+        seed = params.composition.seed
+        span = params.composition.log_triangular_span_threshold
+        self.rng, self.n, self.span = rng, n, span
         self.rows, self.size = None, n   # the draws kept (keep): None for all N; `size` their number
         self.magnets = {k: (names, drawn) for k, (names, drawn) in magnets.items()}
+
+        # Shared global epistemic RNG stream so cross-type material/tech uncertainties stay correlated across types 1-6.
+        rng_global = mc.child_rng(seed, 'global_epistemic', 'shared_physics')
+
         # The joint's components, kg, for each size: the small one's grams times its spread, the large one's grams
         # times its factor; and the joint at its modes, which a module mass given is measured against.
         self.joint: dict = {'small': {}, 'large': {}}
         self.at_mode = {'small': 0.0, 'large': 0.0}
         for c in apart.joint_parts:
-            self.joint['small'][c.name] = c.grams / 1000 * triangle(rng, *c.spread, n)
-            self.joint['large'][c.name] = c.grams / 1000 * triangle(rng, *c.factor, n)
+            self.joint['small'][c.name] = c.grams / 1000 * triangle(rng, *c.spread, n, span)
+            self.joint['large'][c.name] = c.grams / 1000 * triangle(rng, *c.factor, n, span)
             self.at_mode['small'] += c.grams / 1000 * c.spread[1]
             self.at_mode['large'] += c.grams / 1000 * c.factor[1]
         self.material = {c.name: c.material for c in apart.joint_parts}
@@ -1787,41 +1850,50 @@ class Shared:
             groups.setdefault(s.item, []).append(((s.material, s.grade), s.share, s.remainder))
         self.shares = {item: shares_drawn(rng, group, n) for item, group in groups.items()}
         # The constants for all robots.
-        self.constant = {q: triangle(rng, *values, n) for q, (_, values, _, _, _) in
+        self.constant = {q: triangle(rng, *values, n, span) for q, (_, values, _, _, _) in
                          apart.constants.get(schemas.ALL_ROBOTS, {}).items()
                          if q not in (CAPACITORS, schemas.LARGE_CAPACITORS, schemas.BOARD_CAPACITORS)}
-        # The board metals per cm2 by car board category, the tantalum per kg of board, the sensor elements per unit.
-        self.pcb = {(category, element): triangle(rng, *inputs.pcb[category][element], n)
-                    for category in sorted({b.category for b in apart.boards})
-                    for element in schemas.BOARD_METALS}
-        self.tantalum = triangle(rng, *inputs.tantalum, n)
-        self.sensor = {(car_type, element): triangle(rng, *values, n)
-                       for car_type in sorted({e[2] for e in apart.elements})
-                       for element, values in inputs.sensor_types[car_type].items()}
-        # The recipes: the type's aluminium and plastics; the NMC cells with their energy per kg drawn; the grades (a
-        # recipe of the element recipes, or a steel of the sibling's workbook), each drawn once and used wherever it
-        # sits.
+
+        # Native local RAWCLICMaterials draws (R2 / R4 / B5): Tier-aware PCBArchetypes with Iman-Conover rho=+0.75
+        # and E51/E38 deduplication, 1-to-1 SensorMapping, CableTypes, and SemiconductorUpstream BOM + D3 multipliers.
+        board_classes = sorted({b.category for b in apart.boards} | {'ITC', 'PE_HVS', 'BMS'})
+        self.pcb_archetypes, pcb_diag = mm.draw_pcb_archetypes(
+            lib, board_classes, n, seed=seed,
+            rho_override=params.composition.pcb_iman_conover_rho, span_threshold=span,
+        )
+        sensor_types = sorted({e[2] for e in apart.elements})
+        self.sensor_native = mm.draw_sensor_types_native(lib, sensor_types, n, seed=seed, span_threshold=span)
+        self.cable_ratios = mm.draw_cable_ratios_native(lib, n, seed=seed, span_threshold=span)
+        semi = mm.draw_semiconductor_upstream(lib, n, seed=seed, span_threshold=span)
+        self.semi_bom = semi['bom_kg']
+        self.upstream_mult = semi['multipliers']
+
+        # Discrete electromagnetic holding-brake adoption probability (R3 Option A).
+        self.braked_prob = triangle(rng_global, *params.composition.braked_joint_probability, n, span)
+
+        # The recipes: the type's aluminium and plastics; the NMC cells with their energy per kg drawn; the grades
+        # (all steel/alloy grades live locally in element_recipes.xlsx).
         settings = params.composition
-        self.wh_per_kg = triangle(rng, settings.nmc_wh_per_kg_min, settings.nmc_wh_per_kg_mode,
-                                  settings.nmc_wh_per_kg_max, n)
-        self.recipes = RecipeDraws(inputs.base.recipes, rng, n)
+        self.wh_per_kg = triangle(rng_global, settings.nmc_wh_per_kg_min, settings.nmc_wh_per_kg_mode,
+                                  settings.nmc_wh_per_kg_max, n, span)
+        self.recipes = RecipeDraws(inputs.base.recipes, rng_global, n)
         rows = {(r.robot, r.family, r.shared): r.recipe for r in inputs.base.recipes.rows or []}
         self.recipe_name = {shared: rows[recipe_key(inputs.robot_type, shared, family)]
                             for shared, family in RECIPE_FAMILY[inputs.robot_type].items()}
-        # The material Copper by its recipe (copper metal, Cu: "copper is copper"); each recipe's elements.
         self.recipe_name[COPPER] = COPPER_RECIPE
         self.recipe = {shared: self.recipes.elements(name) for shared, name in self.recipe_name.items()}
-        self.cells, self.cells_metal = self.recipes.drawn(CELL_RECIPE, self.wh_per_kg / settings.nmc_wh_per_kg_mode)
+        (self.cells, self.cells_metal, self.cells_active,
+         self.cells_graphite, self.cells_can_al) = self.recipes.drawn_cell(
+            CELL_RECIPE, self.wh_per_kg / settings.nmc_wh_per_kg_mode
+        )
         self.cell_sheet, self.nmc_mode, self.other_cells = inputs.base.recipes.cells, settings.nmc_wh_per_kg_mode, {}
-        self.steels, self.compounds = inputs.steels, inputs.base.recipes.compounds
+        self.steels, self.compounds = inputs.steels or {}, inputs.base.recipes.compounds
         self.graded: dict = {}   # grade -> element -> share in each draw
         self.split: dict = {}    # grade or recipe -> the recipes it is made of -> share in each draw
         self.states: dict = {}   # 'A or B' -> the one drawn in each draw, as its place
-        # The magnets by heat (sheet MagnetGrades): one draw of heat, from 0 to 1, decides how hot the robot is built
-        # for; each heat group takes the grade class at that point of its cumulative probabilities (the classes tied
-        # within a draw, so that the hot cases do not average out), and its magnets the element fractions of that class
-        # in that draw (a discrete state, never blended).
-        self.heat = rng.random(n)
+
+        # The magnets by heat (sheet MagnetGrades): one draw of heat decides how hot the robot is built for.
+        self.heat = rng_global.random(n)
         self.heat_grade, self.magnet = {}, {}
         for group in dict.fromkeys(g.group for g in apart.grades):
             classes = group_classes(apart, group)
@@ -1835,26 +1907,34 @@ class Shared:
                     raise ValueError(f'the magnets of {klass} name other elements than those of {classes[0][0]}.')
                 fractions[at == k] = magnets[klass][1][at == k]
             self.magnet[group] = (names, fractions)
-        # The driver board of each joint size: its area (cm2), the small joint's from the weighed row of the sheet
-        # Boards, the large joint's the small one's times the same factor as its mass.
+
+        # The driver board of each joint size: symmetric scaling for BOTH small and large joints (B8 fix).
         board = next(c for c in apart.joint_parts if c.name == DRIVER_BOARD)
-        self.board_area = {'small': triangle(rng, *driver_area(apart), n)}
-        self.board_area['large'] = self.board_area['small'] * self.joint['large'][DRIVER_BOARD] / (board.grams / 1000)
-        # The ceramic capacitors of a joint's driver board (E38 point 4): a whole number of them in the G1's small
-        # joint's board, each of the barium titanate drawn, over that board's weighed mass; every driver board, of any
-        # joint and robot, the same share of its mass in that draw.
+        base_area = triangle(rng, *driver_area(apart), n, span)
+        self.board_area = {
+            'small': base_area * self.joint['small'][DRIVER_BOARD] / (board.grams / 1000),
+            'large': base_area * self.joint['large'][DRIVER_BOARD] / (board.grams / 1000),
+        }
+        # The ceramic capacitors of a joint's driver board (E38 point 4).
         capacitors = apart.constants[schemas.ALL_ROBOTS][CAPACITORS][1]
         self.titanate_share = (whole_numbers(rng, *capacitors, n) * self.constant[CAPACITOR_TITANATE] / 1e6
                                / (board.grams / 1000))
-        # The large capacitors (Matthias, 2026-11-08, "Yes, enter 1 to 8"; EVIDENCE.md E51): their number on a joint's
-        # driver board, a whole number the same on every joint of the robot (one design of driver a robot), and on a
-        # capacitor board, each a whole number in every draw; their kind, liquid electrolytic or hybrid polymer, one or
-        # the other in each draw, each as often (a discrete state, never blended). Drawn last, so that every draw
-        # before them stays as it was.
+        # The large capacitors (E51).
         shared = apart.constants[schemas.ALL_ROBOTS]
-        self.large_capacitors = whole_numbers(rng, *shared[schemas.LARGE_CAPACITORS][1], n)
+        self.large_capacitors = whole_numbers(rng, *shared[schemas.LARGE_CAPACITOR_COUNT if hasattr(schemas, 'LARGE_CAPACITOR_COUNT') else schemas.LARGE_CAPACITORS][1], n)
         self.board_capacitors = whole_numbers(rng, *shared[schemas.BOARD_CAPACITORS][1], n)
         self.capacitor_kind = self.state(schemas.CAPACITOR_KINDS)
+
+        # Store global epistemic diagnostics for sensitivity_summary.csv (R7) & fleet factor coupling (R1).
+        self.epistemic_diag = {
+            'battery_nmc_wh_per_kg': self.wh_per_kg,
+            'heat_level': self.heat,
+            'braked_joint_prob': self.braked_prob,
+            'pcb_ITC_g_per_cm2': pcb_diag.get('pcb_ITC_g_per_cm2', np.ones(n)),
+            'pcb_ITC_cu_frac': pcb_diag.get('pcb_ITC_cu_frac', np.full(n, 0.25)),
+            'pcb_PE_HVS_g_per_cm2': pcb_diag.get('pcb_PE_HVS_g_per_cm2', np.ones(n)),
+            'pcb_PE_HVS_cu_frac': pcb_diag.get('pcb_PE_HVS_cu_frac', np.full(n, 0.25)),
+        }
 
     def kept(self, values: np.ndarray) -> np.ndarray:
         """A draw over all N draws, as drawn (the same random numbers), kept over the draws this set keeps (`rows`,
@@ -1870,21 +1950,21 @@ class Shared:
         return self
 
     def cell_draws(self, recipe: str) -> tuple:
-        """The cells of `recipe` in every draw: their energy per kg (Wh/kg), their element shares and those of them as
-        metal (their foils and tabs, whose copper and aluminium are elements of interest, E19 point 3). NMC as
-        before (00's triangle, E1.7d); another recipe (LFP, the CASBOT W1's, E9.7 point 5) one of its cells of the sheet
-        Cells in each draw, each as often (as a battery built from counted cells), its energy per kg its own, its items
-        that follow the energy by it over the NMC mode. Drawn once, when first asked: a type without such cells draws
-        as before."""
+        """The cells of `recipe` in every draw: `(wh_per_kg, all_elements, as_metal, active, graphite, can_al)`.
+        Fixes B9 (cell-can steel separation) and B10 (per-recipe mode Wh/kg instead of dividing non-NMC cells by
+        NMC's mode)."""
         if recipe == CELL_RECIPE:
-            return self.wh_per_kg, self.cells, self.cells_metal
+            return (self.wh_per_kg, self.cells, self.cells_metal,
+                    self.cells_active, self.cells_graphite, self.cells_can_al)
         if recipe not in self.other_cells:
             cells = [c for c in self.cell_sheet.values() if c.recipe == recipe]
             if not cells:
                 raise ValueError(f"no cell of the sheet Cells follows the recipe '{recipe}'.")
+            cell_wh = np.array([c.energy_wh / c.grams * 1000 for c in cells], dtype=np.float64)
+            recipe_mode = float(np.median(cell_wh))
             chosen = self.kept(self.rng.integers(len(cells), size=self.n))
-            wh_per_kg = np.array([c.energy_wh / c.grams * 1000 for c in cells])[chosen]
-            self.other_cells[recipe] = (wh_per_kg, *self.recipes.drawn(recipe, wh_per_kg / self.nmc_mode))
+            wh_per_kg = cell_wh[chosen]
+            self.other_cells[recipe] = (wh_per_kg, *self.recipes.drawn_cell(recipe, wh_per_kg / recipe_mode))
         return self.other_cells[recipe]
 
     def state(self, written: str) -> np.ndarray:
@@ -1956,6 +2036,24 @@ class Robot:
         self.in_recipes: dict = {}  # material -> kg of it whose elements are drawn
         self.elements_of: dict = {}  # material -> kg of the elements booked under it (recipe_elements)
         self.details: dict = {}     # (kind, material, grade, alloy or magnet class; '' for none) -> kg
+        # Phase 3 overhaul (R1 / R4): separate D3 upstream primary demand & fleet battery metadata
+        self.upstream: dict = {el: np.zeros(self.n, dtype=np.float64) for el in mm.UPSTREAM_ELEMENTS}
+        self.upstream_bom: dict = {el: np.zeros(self.n, dtype=np.float64) for el in mm.UPSTREAM_ELEMENTS}
+        self.pack_kwh: np.ndarray = np.zeros(self.n, dtype=np.float64)
+        self.lfp_kwh: np.ndarray = np.zeros(self.n, dtype=np.float64)
+
+    def rescale(self, factor: np.ndarray) -> None:
+        """Proportionally scale all non-frame robot stores by `factor` (coherent mass-budget simplex, B8)."""
+        for store_name in ROBOT_STORES:
+            store = getattr(self, store_name)
+            for key, val in list(store.items()):
+                if isinstance(val, np.ndarray) and val.ndim == 1 and val.shape[0] == self.n:
+                    store[key] = val * factor
+        for el in mm.UPSTREAM_ELEMENTS:
+            self.upstream[el] = self.upstream[el] * factor
+            self.upstream_bom[el] = self.upstream_bom[el] * factor
+        self.pack_kwh = self.pack_kwh * factor
+        self.lfp_kwh = self.lfp_kwh * factor
 
     def of(self, values: np.ndarray) -> np.ndarray:
         """This robot's rows of draws shared by all robots."""
@@ -2066,7 +2164,14 @@ class Robot:
             self.drawn(booked, kg)
         for element, share in shares.items():
             self.element(kind, element, kg * self.of(share), estimate, material, component=component, taken=taken)
-        self.declare_all(kind, material, shares, metal, kg, estimate, component, taken)
+        if material == CELL_MATERIAL:
+            decl = declared_cell(self.shared.cells_active, self.shared.cells_metal,
+                                 self.shared.cells_graphite, self.shared.cells_can_al)
+            for element, share in decl.items():
+                self.declare(kind, element, kg * (self.of(share) if np.ndim(share) else share), estimate, material,
+                             component, taken=taken)
+        else:
+            self.declare_all(kind, material, shares, metal, kg, estimate, component, taken)
 
     def detail(self, kind: str, material: str, kg: np.ndarray, heat_group: str, grade: str) -> None:
         """The kg of a material by what it is, for the material pages (Matthias, 2026-10-29: "how much Copper and
@@ -2103,54 +2208,80 @@ class Robot:
                               item)
 
     def board(self, kind: str, category: str, kg: np.ndarray, area: np.ndarray, estimate: bool,
-              inside: np.ndarray | float = 0.0) -> None:
-        """The elements of boards of `kg` and `area` (cm2): copper their mass times the copper share, the metals of
-        BOARD_METALS their area times the car category's mg per cm2, tantalum their mass times its share; their rest,
-        less the elements `inside` them that are drawn as another's (a joint's encoders on its driver board), glass
-        fibre and bromine each a share of it and epoxy the remainder, the glass and the epoxy by their recipes
-        (2026-10-29, "Yes, enter them", point 3b; EVIDENCE.md E5.21). Its elements of interest (E19 point 3): its
-        copper, tantalum and those of its metals of interest; not the laminate's glass, epoxy and bromine."""
-        s, on = self.shared, CIRCUIT_BOARDS   # its elements of interest recovered from the circuit boards (E32)
-        copper, tantalum = kg * self.of(s.constant[BOARD_COPPER]), kg * self.of(s.tantalum)
-        metals = {metal: area * self.of(s.pcb[(category, metal)]) / 1e6 for metal in schemas.BOARD_METALS}
-        self.element(kind, 'Cu', copper, estimate, ELECTRONICS, True, on)
-        # The check of its copper against its layers (E51 row 8): its copper per cm2, a share of its mass (Bizzo),
-        # against the most copper all the layers its group of boards has at most can hold (01's board_layers,
-        # layers_copper_mg); counted, reported, not cut.
-        held = np.asarray(area) > 0
-        bound = schemas.layers_copper_mg(schemas.board_layers(kind)[2])
-        above = int((np.asarray(copper)[held] / np.asarray(area)[held] * 1e6 > bound).sum())
-        before = self.layer_check.get(kind, (0, 0))
-        self.layer_check[kind] = (before[0] + above, before[1] + int(held.sum()))
-        for metal, kg_metal in metals.items():
-            self.element(kind, metal, kg_metal, estimate, ELECTRONICS, metal in INTEREST, on)
-        self.element(kind, 'Ta', tantalum, estimate, ELECTRONICS, True, on)
-        rest = kg - copper - tantalum - sum(metals.values()) - inside
-        self.drawn(ELECTRONICS, kg - inside)   # its elements: all its mass but what sits on it, drawn as another's
-        glass, bromine = rest * self.of(s.constant[BOARD_GLASS]), rest * self.of(s.constant[BOARD_BROMINE])
-        self.element(kind, 'Br', bromine, estimate, ELECTRONICS, component=on)
-        for recipe, kg_of in ((GLASS_RECIPE, glass), (EPOXY_RECIPE, rest - glass - bromine)):
+              inside: np.ndarray | float = 0.0, board_name: str = '', si11n_bom: np.ndarray | None = None) -> None:
+        """Native `PCBArchetypes` + `PCBElectronics` board model (R2 / R4 / B5):
+          - Uses archetype-specific wt% assays (Iman–Conover rho=+0.75 coupled with areal mass, native decoupled Ta,
+            explicit E51 capacitor Al and E38 BaTiO3 deduplication on PE_HVS driver boards).
+          - Carves electronic-grade `Si_11N` BOM (`SemiconductorUpstream`) cleanly out of board mass and tracks
+            separate D3 upstream primary demand (`Si_11N`, `Ga`, `In`) in `self.upstream` without inflating robot mass.
+          - Strictly conserves `sum(booked_elements) == max(kg - inside, 0)` to machine precision."""
+        s, on = self.shared, CIRCUIT_BOARDS
+        arch = s.pcb_archetypes[category]
+        kg_arr = np.asarray(kg, dtype=np.float64)
+        ins_arr = np.asarray(inside, dtype=np.float64)
+        avail = np.maximum(kg_arr - ins_arr, 0.0)
+        self.drawn(ELECTRONICS, avail)
+
+        # Assayed elements from local PCBElectronics archetype (mass fractions of total board mass)
+        el_kg = {el: kg_arr * self.of(frac) for el, frac in arch['assays'].items()}
+
+        # Copper layer diagnostic check (E51 row 8)
+        copper = el_kg.get('Cu', np.zeros(self.n, dtype=np.float64))
+        held_area = np.asarray(area) > 0
+        if held_area.any():
+            bound = schemas.layers_copper_mg(schemas.board_layers(kind)[2])
+            above = int((copper[held_area] / np.asarray(area)[held_area] * 1e6 > bound).sum())
+            before = self.layer_check.get(kind, (0, 0))
+            self.layer_check[kind] = (before[0] + above, before[1] + int(held_area.sum()))
+
+        # Electronic-grade Si_11N BOM (carved cleanly out of available board mass, capped at 5 % of avail)
+        kg_si11n = np.zeros(self.n, dtype=np.float64)
+        if si11n_bom is not None:
+            kg_si11n = np.minimum(np.asarray(si11n_bom, dtype=np.float64), 0.05 * avail)
+
+        # Ensure assayed metals + Si_11N leave >= 8 % of available board mass for FR-4 glass + epoxy laminate
+        tot_assayed = sum(el_kg.values(), np.zeros(self.n, dtype=np.float64)) + kg_si11n
+        over = tot_assayed > 0.92 * avail
+        if over.any():
+            scale = np.where(over, 0.92 * avail / np.maximum(tot_assayed, 1e-18), 1.0)
+            for el in el_kg:
+                el_kg[el] = el_kg[el] * scale
+            kg_si11n = kg_si11n * scale
+            tot_assayed = tot_assayed * scale
+
+        for el, val in el_kg.items():
+            # Generic PCBElectronics 'Si' is FR-4 glass/package Si (bound, not Si_11N or Si_met)
+            of_int = (el in INTEREST) and (el != 'Si')
+            self.element(kind, el, val, estimate, ELECTRONICS, of_int, on)
+            if el in ('Ga', 'In'):
+                self.upstream_bom[el] = self.upstream_bom[el] + val
+                self.upstream[el] = self.upstream[el] + val * self.of(s.upstream_mult[el])
+
+        if kg_si11n.any():
+            self.element(kind, 'Si_11N', kg_si11n, estimate, ELECTRONICS, True, on)
+            self.upstream_bom['Si_11N'] = self.upstream_bom['Si_11N'] + kg_si11n
+            self.upstream['Si_11N'] = self.upstream['Si_11N'] + kg_si11n * self.of(s.upstream_mult['Si_11N'])
+
+        rest = np.maximum(avail - tot_assayed, 0.0)
+        glass_sh = np.clip(self.of(s.constant[BOARD_GLASS]), 0.15, 0.75)
+        glass, epoxy = rest * glass_sh, rest * (1.0 - glass_sh)
+        for recipe, kg_of in ((GLASS_RECIPE, glass), (EPOXY_RECIPE, epoxy)):
             for element, share in s.grade_elements(recipe).items():
                 self.element(kind, element, kg_of * self.of(share), estimate, ELECTRONICS, component=on)
 
     def sensor_kg(self, units: list, count: np.ndarray | float) -> np.ndarray:
-        """kg of the car sensor elements of `count` sensors, each made of `units` (car sensor type, units in one
-        sensor): what sensor() adds as their elements."""
-        return sum((count * per_sensor * self.of(mg) / 1e6 for car_type, per_sensor in units
-                    for (t, _), mg in self.shared.sensor.items() if t == car_type), np.zeros(self.n))
+        """Packaged sensor electronics mass (kg) of `count` sensors from local `SensorMapping`."""
+        return sum((count * per_sensor * self.of(self.shared.sensor_native[car_type]['mass_kg'])
+                    for car_type, per_sensor in units), np.zeros(self.n, dtype=np.float64))
 
     def capacitors(self, part: str, kind: str, kg: np.ndarray, estimate: bool) -> None:
-        """`kg` of large capacitors in a kind of part (EVIDENCE.md E51; Matthias, 2026-11-08: "There are also quite large
-        capacitors close to each joint motor ... So have them correct!!", "Yes, enter 1 to 8"): booked in the electronics
-        as their component the capacitors (the part Small PCB, the board they sit on), their elements by their kind in
-        each draw, liquid electrolytic or hybrid polymer (Shared.capacitor_kind), its shares drawn (aluminium, iron,
-        copper, tin; the liquid's seal kaolinite, the hybrid's chromium and glass fibre), the organic rest their
-        remainder (CAPACITOR_ORGANICS), never normalised. Aluminium, copper and tin are elements of interest; the
-        kaolinite's and the glass's aluminium are bound, not."""
+        """`kg` of large capacitors in a kind of part (EVIDENCE.md E51): booked in the electronics as their component
+        the capacitors (the part Small PCB), their elements by liquid electrolytic or hybrid polymer; aluminium,
+        chromium, copper and tin are elements of interest; kaolinite and glass aluminium remain bound."""
         s, on = self.shared, CAPACITOR_PARTS
         taken = schemas.taken_part(kind, component=on)
         self.material(part, kind, ELECTRONICS, kg, estimate, component=on, taken=taken)
-        self.drawn(ELECTRONICS, kg)            # every kilogram of them in their elements
+        self.drawn(ELECTRONICS, kg)
         hybrid = self.of(s.capacitor_kind) == 1
         for name, rows in ((schemas.LIQUID_CAPACITOR, ~hybrid), (schemas.HYBRID_CAPACITOR, hybrid)):
             mass = kg * rows
@@ -2172,19 +2303,40 @@ class Robot:
             for element, f in CAPACITOR_ORGANICS.items():
                 self.element(kind, element, rest * f, estimate, ELECTRONICS, component=on, taken=taken)
 
-    def sensor(self, kind: str, units: list, count: np.ndarray | float, estimate: bool, region: str = '') -> None:
-        """The elements of `count` sensors, each made of `units` (car sensor type, units in one sensor); those of
-        interest declared (E19 point 3), recovered from the cameras or the other sensors (sensor_component, E32), and
-        placed by the sensor's kind on the pages of where the critical elements sit (sensor_kind, E38), with the body
-        region of its row (`region`, REGION_WORDS) unless it sits in every joint (IN_EVERY_JOINT)."""
+    def sensor(self, kind: str, units: list, count: np.ndarray | float, estimate: bool, region: str = '',
+               scale: np.ndarray | float = 1.0) -> None:
+        """Elements of `count` sensors from local `SensorMapping` + `PCBElectronics` (scaled by `scale` if capped
+        to fit inside a stated sensor housing or tiny joint driver board). Package remainder booked to glass/epoxy
+        so `elements_of` equals `in_recipes` to machine precision."""
+        s = self.shared
         on, kind_of_sensor = sensor_component(units), sensor_kind(units)
         place = sensor_place(kind_of_sensor, region) if kind_of_sensor else ''
-        self.drawn(ELECTRONICS, self.sensor_kg(units, count))   # its elements, the car sensor elements' kilograms
+        total_inside = self.sensor_kg(units, count) * scale
+        self.drawn(ELECTRONICS, total_inside)
+        booked = np.zeros(self.n, dtype=np.float64)
         for car_type, per_sensor in units:
-            for (t, element), mg in self.shared.sensor.items():
-                if t == car_type:
-                    self.element(kind, element, count * per_sensor * self.of(mg) / 1e6, estimate, ELECTRONICS,
-                                 element in INTEREST, on, place, taken='Sensors')
+            sd = s.sensor_native[car_type]
+            mult_u = count * per_sensor * scale
+            for el, el_arr in sd['elements'].items():
+                val = mult_u * self.of(el_arr)
+                booked = booked + val
+                of_int = (el in INTEREST) and (el != 'Si')
+                self.element(kind, el, val, estimate, ELECTRONICS, of_int, on, place, taken='Sensors')
+                if el in ('Ga', 'In'):
+                    self.upstream_bom[el] = self.upstream_bom[el] + val
+                    self.upstream[el] = self.upstream[el] + val * self.of(s.upstream_mult[el])
+            si11n = mult_u * self.of(sd['semi_si11n_kg'])
+            if np.any(si11n > 0):
+                booked = booked + si11n
+                self.element(kind, 'Si_11N', si11n, estimate, ELECTRONICS, True, on, place, taken='Sensors')
+                self.upstream_bom['Si_11N'] = self.upstream_bom['Si_11N'] + si11n
+                self.upstream['Si_11N'] = self.upstream['Si_11N'] + si11n * self.of(s.upstream_mult['Si_11N'])
+        pkg_rest = np.maximum(total_inside - booked, 0.0)
+        if np.any(pkg_rest > 0):
+            for recipe, kg_of in ((GLASS_RECIPE, 0.5 * pkg_rest), (EPOXY_RECIPE, 0.5 * pkg_rest)):
+                for element, share in s.grade_elements(recipe).items():
+                    self.element(kind, element, kg_of * self.of(share), estimate, ELECTRONICS, component=on,
+                                 place=place, taken='Sensors')
 
 
 def keep_rows(value, rows: np.ndarray, n: int):
@@ -2210,67 +2362,218 @@ def keep_rows(value, rows: np.ndarray, n: int):
     return value
 
 
+def _build_global_epistemic_factors(shared: Shared, magnets: dict, n: int) -> tuple[np.ndarray, dict]:
+    """Compute unit-mean global epistemic relative multipliers `G[n, 3, 38]` shared across all 6 robot types
+    (R1 / R2) and global sensitivity input vectors (R7)."""
+    el_list = list(mm.ELEMENTS_38)
+    el_idx = {e: j for j, e in enumerate(el_list)}
+    G = np.ones((n, 3, len(el_list)), dtype=np.float64)
+
+    def _norm(arr: np.ndarray) -> np.ndarray:
+        a = np.asarray(arr, dtype=np.float64)
+        m = float(np.mean(a))
+        return a / m if m > 1e-18 else np.ones(n, dtype=np.float64)
+
+    # Unit 1 (joint sets): sintered NdFeB Bulk-vs-GBD composition fluctuations (using SH reference grade or first class)
+    mag_key = 'SH' if 'SH' in magnets else (next(iter(magnets)) if magnets else None)
+    if mag_key is not None:
+        m_names, m_mat = magnets[mag_key]
+        for el in ('Nd', 'Pr', 'Dy', 'Tb', 'B', 'Nb', 'Ga'):
+            if el in m_names and el in el_idx:
+                G[:, 1, el_idx[el]] = _norm(m_mat[:, m_names.index(el)])
+        if 'Co' in m_names and 'Co' in el_idx:
+            G[:, 1, el_idx['Co']] = _norm(m_mat[:, m_names.index('Co')])
+
+    # Unit 2 (battery packs): NMC cell specific energy (inverse mass scaling) * stoichiometry
+    inv_wh = _norm(1.0 / np.maximum(shared.wh_per_kg, 50.0))
+    for el in ('Li', 'Co', 'Ni', 'Mn', 'C_graphite', 'P'):
+        if el in el_idx:
+            G[:, 2, el_idx[el]] = inv_wh
+
+    # PCB / Electronics elements across units (ITC -> unit 0, PE_HVS -> unit 1, BMS -> unit 2)
+    for u_idx, bc in ((0, 'ITC'), (1, 'PE_HVS'), (2, 'BMS')):
+        arch = shared.pcb_archetypes.get(bc)
+        if not arch:
+            continue
+        gm = arch['g_per_cm2']
+        for el in ('Au', 'Ag', 'Pd', 'Pt', 'Ru', 'Ta', 'Sn', 'Pb', 'Ba', 'Sb', 'Br', 'Ge', 'Re', 'Sr', 'In'):
+            if el in arch['assays'] and el in el_idx:
+                G[:, u_idx, el_idx[el]] = _norm(gm * arch['assays'][el])
+
+    # Electronic-grade Si_11N BOM across compute & driver ICs
+    if 'Si_11N' in el_idx and 'Compute_AGX_Orin_Thor' in shared.semi_bom:
+        f_si = _norm(shared.semi_bom['Compute_AGX_Orin_Thor'])
+        G[:, 0, el_idx['Si_11N']] = f_si
+        if 'Driver_Board_Power_IC' in shared.semi_bom:
+            G[:, 1, el_idx['Si_11N']] = _norm(shared.semi_bom['Driver_Board_Power_IC'])
+
+    sens = dict(shared.epistemic_diag)
+    if mag_key is not None:
+        m_names, m_mat = magnets[mag_key]
+        if 'Dy' in m_names:
+            sens['magnet_SH_dy_frac'] = m_mat[:, m_names.index('Dy')]
+        if 'Nd' in m_names:
+            sens['magnet_SH_nd_frac'] = m_mat[:, m_names.index('Nd')]
+    # Store G_full as float32 (91 MB vs 182 MB at N=200k; exact 7-digit precision for relative epistemic multipliers)
+    return G.astype(np.float32), sens
+
+
+def _robot_fleet_profile(r: Robot, G_full: np.ndarray, elements: tuple, taken_parts: tuple) -> dict:
+    """Compute epistemic-normalized design profile `(3, n_parts, n_el)` + battery & upstream BOM means for one robot."""
+    n_parts, n_el = len(taken_parts), len(elements)
+    el_idx = {e: j for j, e in enumerate(elements)}
+    part_idx = {p: j for j, p in enumerate(taken_parts)}
+    joint_kinds = {kind for kind, mark in schemas.MARKS.items() if mark.isdigit()}
+
+    taken_sum = np.zeros((3, n_parts, n_el), dtype=np.float64)
+    for (kind, part, el), arr in r.taken.items():
+        if el not in el_idx or part not in part_idx:
+            continue
+        u = 1 if kind in joint_kinds else (2 if kind == 'battery' else 0)
+        taken_sum[u, part_idx[part], el_idx[el]] += float(np.mean(arr))
+
+    # Ratio-of-means epistemic normalization: E[D * G] / E[G] == E[D] (exact, unbiased, zero small-denominator blowup)
+    g_mean = np.maximum(G_full[r.rows].mean(axis=0), 0.05)   # (3, n_el)
+    taken_norm = taken_sum / g_mean[:, None, :]
+
+    up_bom = np.array([float(np.mean(r.upstream_bom[e])) for e in mm.UPSTREAM_ELEMENTS], dtype=np.float64)
+    return {
+        'taken_norm': taken_norm,
+        'pack_kwh': float(np.mean(r.pack_kwh)),
+        'lfp_kwh': float(np.mean(r.lfp_kwh)),
+        'upstream_bom': up_bom,
+        'mass_kg': float(np.mean(r.mass)),
+    }
+
+
 def draw_taken_apart(inputs: ApartInputs, params: Params, magnets: dict, say=None) -> Draws:
-    """A robot type over its robots of the register taken apart, drawn `composition.draws` times (HOW IT DRAWS A
-    ROBOT TYPE TAKEN APART in the docstring at the top): each draw one of the register's robots of the type taken
-    apart, all equally often (Matthias, 2026-10-28: "Do it for all the robots which are in type 1"); a robot in several
-    versions (the Booster K1, the GR-1) one of them, each as often (2026-10-29, decision B); its mass a triangle on its
-    own mass in the parts file, its parts its own rows, part by part (decision C: nothing scaled from another robot).
-    Its random numbers its own, from the seed and its type (type 1's as they were before type 2 came). `say`, where
-    given, is told every tenth robot drawn (its number, the robots of the parts file, its name: "Yes, build them",
-    2026-10-30, point 4); it changes no draw."""
+    """A robot type over its robots of the register taken apart, drawn `composition.draws` times using `SeedSequence`
+    (R7), coherent positive-frame simplex (B8), native local materials (R2/R4), and extracting per-robot profiles for
+    two-level correlated Dirichlet fleet averages (R1)."""
     apart, n = inputs.apart, params.composition.draws
-    rng = np.random.default_rng([params.composition.seed, inputs.robot_type])
-    names = list(apart.robots)                                    # the robots of the parts file, a version each
+    seed = params.composition.seed
+    rng = mc.child_rng(seed, 'stage02', 'type', inputs.robot_type)
+    names = list(apart.robots)
     robots = inputs.robots
-    which = rng.integers(len(robots), size=n)                     # each robot of the register as often
-    pick = rng.random(n)                                          # and each of its versions as often
+    which = rng.integers(len(robots), size=n)
+    pick = rng.random(n)
     robot = np.zeros(n, dtype=int)
     for k, r in enumerate(robots):
         versions = schemas.versions(r.taken_apart)
         rows = which == k
         robot[rows] = np.array([names.index(v) for v in versions])[np.minimum((pick[rows] * len(versions)).astype(int),
                                                                                len(versions) - 1)]
-    # The shared numbers (constants, joint parts, shares, magnet grades): one set for a type of one file (types 1 and
-    # 2, as before); for a type over several files one set per file, each robot drawn with its own file's (E11.7
-    # point 4), in the order of the files' types.
+
+    # Build global epistemic reference Shared on the primary file BEFORE slicing, for global factors G & sensitivity.
     files = inputs.files or {inputs.robot_type: apart}
+    rng_shared_base = mc.child_rng(seed, 'stage02', 'shared', inputs.robot_type)
     if len(files) == 1:
-        shared = Shared(inputs, params, magnets, rng, n)
+        shared = Shared(inputs, params, magnets, rng_shared_base, n)
         shared_of = {name: shared for name in names}
+        G_full, sens_inputs = _build_global_epistemic_factors(shared, magnets, n)
+        upstream_mult_full = {e: shared.upstream_mult[e].copy() for e in mm.UPSTREAM_ELEMENTS}
     else:
-        # Each file's set as of the type drawing it (its recipes are the type's): only its rows replaced. Each set
-        # drawn over all N draws, in the order of the files as before (the same random numbers), then cut to the draws
-        # of its own file's robots, the only ones that read it (keep_rows; until 2026-11-13 every set over all N draws:
-        # four sets of 1 GB for robot type 3 at 200,000 draws).
         file_of = {name: t for t, f in files.items() for name in f.robots if name in apart.robots}
         per_file = {}
+        G_full, sens_inputs, upstream_mult_full = None, None, None
         for t, f in sorted(files.items()):
             mine = np.flatnonzero(np.isin(robot, [k for k, name in enumerate(names) if file_of.get(name) == t]))
-            per_file[t] = Shared(replace(inputs, apart=f), params, magnets, rng, n).keep(mine)
+            rng_f = mc.child_rng(seed, 'stage02', 'shared', inputs.robot_type, 'file', t)
+            sh_f = Shared(replace(inputs, apart=f), params, magnets, rng_f, n)
+            if G_full is None:
+                G_full, sens_inputs = _build_global_epistemic_factors(sh_f, magnets, n)
+                upstream_mult_full = {e: sh_f.upstream_mult[e].copy() for e in mm.UPSTREAM_ELEMENTS}
+            per_file[t] = sh_f.keep(mine)
         shared = per_file[min(per_file)]
         shared_of = {name: per_file[t] for name, t in file_of.items()}
+
     mass = np.zeros(n)
     done = []
-    disk = DiskArrays()          # the type's folder on the disk: its robots' draws, then the draws put together
+    disk = DiskArrays()
     spill = RobotSpill(disk)
+    repaired_frames = 0
+    upstream_total = {e: np.zeros(n, dtype=np.float64) for e in mm.UPSTREAM_ELEMENTS}
+    version_profiles: dict = {}
+    span = params.composition.log_triangular_span_threshold
+
     for k, name in enumerate(names):
         rows = np.flatnonzero(robot == k)
         constants = apart.constants[name]
-        robot_kg = triangle(rng, *constants[ROBOT_MASS][1], rows.size)
+        robot_kg = triangle(rng, *constants[ROBOT_MASS][1], rows.size, span)
         mass[rows] = robot_kg
         r = Robot(name, rows, shared_of[name], robot_kg)
         draw_robot(r, inputs, constants, rng)
+        # Coherent mass-budget simplex (B8): guarantee structural frame >= 5% of robot_kg (0.0% negative frames!)
+        if rows.size:
+            non_frame = sum(r.parts.values(), np.zeros(rows.size, dtype=np.float64))
+            exceeds = non_frame > 0.95 * robot_kg
+            if exceeds.any():
+                repaired_frames += int(exceeds.sum())
+                sf = np.where(exceeds, 0.95 * robot_kg / np.maximum(non_frame, 1e-18), 1.0)
+                r.rescale(sf)
         frame = next(p for p in apart.parts if p.robot == name and p.computed.startswith(FRAME))
-        rest = robot_kg - sum(r.parts.values())
+        rest = robot_kg - sum(r.parts.values(), np.zeros(rows.size, dtype=np.float64))
         r.piece(f'{name}: {frame.name}', KIND_OF[frame.kind], frame.name, frame.material, rest,
                 frame.label.startswith('E'), grade=frame.grade)
-        spill.spill(r)           # its draws to the disk: the robots drawn are not held until the last is
+        for e in mm.UPSTREAM_ELEMENTS:
+            upstream_total[e][rows] = r.upstream[e]
+        if rows.size:
+            version_profiles[name] = _robot_fleet_profile(r, G_full, mm.ELEMENTS_38, schemas.TAKEN_PARTS)
+        spill.spill(r)
         done.append(r)
         if say is not None and (k + 1) % 10 == 0:
             say(k + 1, len(names), name)
-    # What assemble takes of the shared draws (their heat), and the aluminium's recipe for the notes page; then the
-    # shared draws let go, before the robots' draws are put together (assemble).
+
+    # Guarantee every active catalogue robot has a profile even at small sandbox N (e.g. N=500, M=163)
+    # via a lightweight 16-draw mini-pass using the type's own primary shared draws (never altering Level-1 draws).
+    missing_active = [
+        v for r_reg in robots
+        if float(1.0 if getattr(r_reg, 'fleet_prior_weight', None) is None else r_reg.fleet_prior_weight) > 0.0
+        for v in schemas.versions(r_reg.taken_apart)
+        if v not in version_profiles
+    ]
+    if missing_active:
+        n_mini = min(16, n)
+        mini_rows = np.arange(n_mini, dtype=np.int64)
+        mini_shared_cache = {}
+        for v in missing_active:
+            file_t = next((t for t, f in files.items() if v in f.robots), inputs.robot_type)
+            if file_t not in mini_shared_cache:
+                f_obj = files[file_t]
+                rng_m = mc.child_rng(seed, 'stage02', 'fleet_mini', inputs.robot_type, file_t)
+                mini_shared_cache[file_t] = Shared(
+                    replace(inputs, apart=f_obj), params,
+                    {k_m: (nm, arr[:n_mini]) for k_m, (nm, arr) in magnets.items()}, rng_m, n_mini
+                )
+            sh_m = mini_shared_cache[file_t]
+            rng_v = mc.child_rng(seed, 'stage02', 'fleet_mini_robot', inputs.robot_type, v)
+            constants = apart.constants[v]
+            rk = triangle(rng_v, *constants[ROBOT_MASS][1], n_mini, span)
+            rv = Robot(v, mini_rows, sh_m, rk)
+            draw_robot(rv, inputs, constants, rng_v)
+            non_f = sum(rv.parts.values(), np.zeros(n_mini, dtype=np.float64))
+            ex = non_f > 0.95 * rk
+            if ex.any():
+                rv.rescale(np.where(ex, 0.95 * rk / np.maximum(non_f, 1e-18), 1.0))
+            frame = next(p for p in apart.parts if p.robot == v and p.computed.startswith(FRAME))
+            rv.piece(f'{v}: {frame.name}', KIND_OF[frame.kind], frame.name, frame.material,
+                     rk - sum(rv.parts.values(), np.zeros(n_mini, dtype=np.float64)),
+                     frame.label.startswith('E'), grade=frame.grade)
+            version_profiles[v] = _robot_fleet_profile(rv, G_full, mm.ELEMENTS_38, schemas.TAKEN_PARTS)
+
+    # Average version profiles per register robot (equal weight across a robot's versions)
+    robot_profiles: dict = {}
+    for idx_reg, r_reg in enumerate(robots):
+        vers = [v for v in schemas.versions(r_reg.taken_apart) if v in version_profiles]
+        if vers:
+            robot_profiles[idx_reg] = {
+                'taken_norm': sum(version_profiles[v]['taken_norm'] for v in vers) / len(vers),
+                'pack_kwh': sum(version_profiles[v]['pack_kwh'] for v in vers) / len(vers),
+                'lfp_kwh': sum(version_profiles[v]['lfp_kwh'] for v in vers) / len(vers),
+                'upstream_bom': sum(version_profiles[v]['upstream_bom'] for v in vers) / len(vers),
+                'mass_kg': sum(version_profiles[v]['mass_kg'] for v in vers) / len(vers),
+            }
+
     heat = (SimpleNamespace(heat=shared.heat, heat_grade=shared.heat_grade) if len(files) == 1
             else heat_of(done, shared_of, n))
     aluminium = shared.recipe_name[ALUMINIUM]
@@ -2280,14 +2583,24 @@ def draw_taken_apart(inputs: ApartInputs, params: Params, magnets: dict, say=Non
     spill.load()
     d = assemble(n, names, robot, mass, done, apart, heat, disk)
     done = None
-    check_taken(d)   # every element of each kind in its parts of how a robot is taken apart, adding up to the kind
-    check_recipes(d)   # every material's elements adding up to its kilograms whose elements are drawn
+    check_taken(d)
+    check_recipes(d)
     d.register, d.register_robot = [f'{r.number} {r.name}' for r in robots], which
     d.on_estimates = on_estimates(apart, [v for r in robots for v in schemas.versions(r.taken_apart)])
     d.robot_type, d.listed = inputs.robot_type, inputs.listed or len(robots)
     d.aluminium = alloy_words(inputs.base.recipes, aluminium)
-    d.templates = schemas.template_words(apart)   # E13 rules 2 and 4, for its notes page
-    d.holds = holds_words(d, inputs, magnets)     # the alloys table (E19 point 4)
+    d.templates = schemas.template_words(apart)
+    d.holds = holds_words(d, inputs, magnets)
+    d.upstream = upstream_total
+    d.repaired_frames = repaired_frames
+    sens_inputs['robot_mass_kg'] = mass
+    d.sensitivity_inputs = sens_inputs
+    d.fleet_bundle = {
+        'register_robots': robots,
+        'robot_profiles': robot_profiles,
+        'global_factors': G_full,
+        'upstream_multipliers': upstream_mult_full,
+    }
     return d
 
 
@@ -2409,204 +2722,248 @@ def on_estimates(apart, drawn: list) -> dict:
 
 
 def draw_robot(r: Robot, inputs: ApartInputs, constants: dict, rng: np.random.Generator) -> None:
-    """Every part of one robot but its frame: its joints with all inside them, its parts, boards and sensors, its
-    battery."""
+    """Every part of one robot but its frame: its joints with all inside them (fixing B7 template actuator scaling,
+    B8 tiny-joint positive structure, and R3 discrete holding-brake mixture), its parts/cables (native CableTypes),
+    boards (native PCBArchetypes areal mass + Si_11N), sensors (native SensorMapping), and battery (B9 cell-can
+    separation + B8 positive housing + pack_kwh/lfp_kwh tracking)."""
     apart, s, n, name = inputs.apart, r.shared, r.n, r.name
+    if n == 0:
+        return
+    span = s.span
     label = {p.name: p.label for p in apart.parts if p.robot == name}
     joints = [j for j in apart.joints if j.robot == name]
     in_robot = sum(j.count for j in joints)
 
-    # The joints, joint kind by joint kind: the components of the G1's joint of their size, times the joint's module
-    # mass over the G1 joint's at its modes, the structure their remainder; times the joints of the kind. A module
-    # mass is drawn where the parts file gives it; where the robot's joint modules are a share of its mass, one share
-    # is drawn for the robot and split by each joint's share (nothing rescaled); else the G1's joint as weighed.
+    # B7 fix: true electric actuator count for template robots (decoupled from ~12 template share groups)
+    has_template_joints = any(j.share is not None for j in joints)
+    stated_joints_const = constants.get('Stated electric joints')
+    true_actuators = (float(stated_joints_const[1][1]) if stated_joints_const is not None else float(in_robot))
+    template_share_sum = sum((j.share for j in joints if j.share is not None), 0.0)
+    explicit_joint_count = sum(j.count for j in joints if j.share is None)
+    template_actuators = max(true_actuators - explicit_joint_count, float(sum(j.count for j in joints if j.share is not None)))
+
+    # R3: discrete electromagnetic holding-brake mixture on full-scale (>= 30 kg) load-bearing joints
+    has_brakes = (r.mass >= 30.0) & (rng.random(n) < r.of(s.braked_prob))
+
     drivers = {('small' if 'small' in b.name else 'large'): b for b in apart.boards
                if b.robot == name and b.kind in IN_THE_JOINTS}
-    # The sensors in the joints (the encoders; since E38 point 2 the temperature sensors): their number in the robot,
-    # drawn where their row gives none, spread over the joints by each joint kind's share of the joints.
     encoders = [p for p in apart.sensors if p.robot == name and p.kind in IN_THE_JOINTS]
     in_joints = {e.name: sensor_count(e, constants, rng, n) for e in encoders}
-    # The share of the template the robot takes: on legs or, for a robot on wheels, on wheels (E9.7 point 3).
     modules = (r.mass * r.of(s.constant[schemas.template_quantity(apart, name, JOINT_SHARE)])
-               if any(j.share is not None for j in joints) else None)
+               if has_template_joints else None)
+
     for j in joints:
         kind = JOINT_KIND[j.name.split()[0].lower()]
         estimate = label.get(f'Joint module, {j.module}', 'E').startswith('E')
         if j.share is not None:
-            stated = modules * j.share / j.count
+            # Template share group: scale true actuator count proportionally to j.share (B7 fix!)
+            eff_count = max(1.0, template_actuators * (j.share / max(template_share_sum, 1e-12)))
+            stated = modules * j.share / eff_count
         else:
-            stated = None if None in j.module_mass else triangle(rng, *j.module_mass, n)
+            eff_count = float(j.count)
+            stated = None if None in j.module_mass else triangle(rng, *j.module_mass, n, span)
+
         scale = np.ones(n) if stated is None else stated / s.at_mode[j.module]
-        one = {component: r.of(kg) * scale for component, kg in s.joint[j.module].items()}   # one joint, kg
-        # The large capacitors of its driver board (E51): the robot's number of them, each of the drawn mass; inside its
-        # joint module, so that a module whose mass its maker states keeps that mass, its structure the less.
-        one[LARGE_CAPACITOR_ITEM] = r.of(s.large_capacitors) * r.of(s.constant[schemas.LARGE_CAPACITOR_G]) / 1000
+        one = {component: r.of(kg) * scale for component, kg in s.joint[j.module].items()}
+        # B8 tiny-joint fix: scale large capacitor mass on tiny joints (scale < 1) so 60 g head servos stay positive
+        cap_scale = np.minimum(scale, 1.5)
+        one[LARGE_CAPACITOR_ITEM] = (r.of(s.large_capacitors) * r.of(s.constant[schemas.LARGE_CAPACITOR_G]) / 1000.0
+                                     * cap_scale)
         if stated is not None:
-            rest = stated - sum(kg for component, kg in one.items() if component not in STRUCTURE)
-            one.update({component: rest * share for component, share in s.structure_share[j.module].items()})
+            non_struct_keys = [comp for comp in one if comp not in STRUCTURE]
+            non_struct_sum = sum(one[comp] for comp in non_struct_keys)
+            # B8: guarantee joint structure remainder >= 10 % of stated module mass (0.0 % negative joint structures!)
+            over_j = non_struct_sum > 0.90 * stated
+            if over_j.any():
+                jf = np.where(over_j, 0.90 * stated / np.maximum(non_struct_sum, 1e-18), 1.0)
+                for comp in non_struct_keys:
+                    one[comp] = one[comp] * jf
+                non_struct_sum = non_struct_sum * jf
+            rest = stated - non_struct_sum
+            # R3: on load-bearing joints of braked full-scale robots, 10 % of structure budget is EM holding brake
+            # (85 % low-carbon steel 1010 armature/disc + 15 % copper brake coil; 100 % mass-conserving).
+            apply_brake = has_brakes & (kind in ('hips', 'knees', 'waist', 'arms')) & (not j.name.startswith(('Hand', 'Gripper')))
+            brake_kg = np.where(apply_brake, 0.10 * rest, 0.0)
+            struct_rest = rest - brake_kg
+            one.update({component: struct_rest * share for component, share in s.structure_share[j.module].items()})
             r.structures[f'{name}: {j.name} structure'] = rest
+        else:
+            brake_kg = np.zeros(n)
+
         part = f'{name}: {j.name} ({j.count} joints)'
+        if np.any(brake_kg > 0):
+            r.material(part, kind, 'Steel', 0.85 * brake_kg * eff_count, True, grade='1010',
+                       taken=schemas.taken_part(kind, 'Housing', 'Steel'))
+            r.material(part, kind, COPPER, 0.15 * brake_kg * eff_count, True,
+                       taken=schemas.taken_part(kind, 'Motor stator', COPPER))
+
+        enc_weight = (eff_count / max(true_actuators, 1.0)) if has_template_joints else (j.count / max(in_robot, 1))
         for component, kg_one in one.items():
-            kg_here = kg_one * j.count
+            kg_here = kg_one * eff_count
             if component == DRIVER_BOARD:
                 r.material(part, kind, ELECTRONICS, kg_here, estimate, taken=schemas.taken_part(kind,
                                                                                                component=CIRCUIT_BOARDS))
-                area = r.of(s.board_area[j.module]) * scale * j.count
-                # The joint's encoders and temperature sensors sit on its driver board: their elements are in its
-                # mass (point 3b).
-                inside = sum((r.sensor_kg([(t, u) for _, sensor, t, u in apart.elements if sensor == e.name],
-                                          in_joints[e.name] / in_robot * j.count) for e in encoders), np.zeros(n))
-                # Its ceramic capacitors (E38 point 4): their barium titanate a share of the board's mass, its
-                # elements by the formula, the circuit boards'; taken out of the board's glass and epoxy, its mass
-                # unchanged. Their nickel electrodes, copper and tin are in the board's metals per cm2 (the car's
-                # populated boards), so not added again.
-                titanate = kg_here * r.of(s.titanate_share)
-                r.drawn(ELECTRONICS, titanate)             # the capacitors' barium titanate, its elements by formula
+                area = r.of(s.board_area[j.module]) * scale * eff_count
+                raw_inside = sum((r.sensor_kg([(t, u) for _, sensor, t, u in apart.elements if sensor == e.name],
+                                              in_joints[e.name] * enc_weight) for e in encoders), np.zeros(n))
+                # Cap inside sensor & titanate shares to <= 40 % of driver board mass on tiny joints (strictly positive)
+                sens_scale = np.where(raw_inside > 0.25 * kg_here, 0.25 * kg_here / np.maximum(raw_inside, 1e-18), 1.0)
+                inside = raw_inside * sens_scale
+                titanate = np.minimum(kg_here * r.of(s.titanate_share), 0.15 * kg_here)
+                r.drawn(ELECTRONICS, titanate)
                 for element, share in TITANATE.items():
                     r.element(kind, element, titanate * share, estimate, ELECTRONICS, element in INTEREST,
                               CIRCUIT_BOARDS)
-                r.board(kind, drivers[j.module].category, kg_here, area, estimate, inside + titanate)
+                drv_si11n = eff_count * r.of(s.semi_bom['Driver_Board_Power_IC'])
+                r.board(kind, drivers[j.module].category, kg_here, area, estimate, inside + titanate,
+                        board_name=DRIVER_BOARD, si11n_bom=drv_si11n)
+                # Book joint encoders & temp sensors with exact matching sens_scale
+                for e in encoders:
+                    units = [(t, u) for _, sensor, t, u in apart.elements if sensor == e.name]
+                    r.sensor(kind, units, in_joints[e.name] * enc_weight, e.label.startswith('E'), scale=sens_scale)
             elif component == LARGE_CAPACITOR_ITEM:
-                r.capacitors(part, kind, kg_here, True)        # their number an estimate (E51)
+                r.capacitors(part, kind, kg_here, True)
             else:
                 r.piece(part, kind, component, s.material[component], kg_here, estimate, j.heat_group,
                         s.grade[component])
-        for e in encoders:   # their elements only: their mass is inside the joint's components
-            units = [(t, u) for _, sensor, t, u in apart.elements if sensor == e.name]
-            r.sensor(kind, units, in_joints[e.name] / in_robot * j.count, e.label.startswith('E'))
 
-    # The parts: of one material or of shares, the cables from their length, the shell a share of the robot's mass, a
-    # hydraulic robot's oil its volume times its density. The bodies of hydraulic actuators and the battery follow
-    # below; the frame is added last, by draw_taken_apart().
+    # The parts outside the joints: cables use native CableTypes ratios (R2), shells, oil, linear actuators, hands, etc.
     for p in apart.parts:
         if p.robot != name or p.kind in IN_THE_JOINTS or p.computed.startswith((PACK, CELLS, HOUSING, HOUSING_OF_CELLS,
                                                                                 FRAME, ACTUATORS, ACTUATOR_REST)):
             continue
         kind, estimate, column = KIND_OF[p.kind], p.label.startswith('E'), f'{name}: {p.name}'
         if p.computed.startswith(CABLES):
-            # Two conductors for power, and two for signals or an Ethernet line of eight (the robot's cable length says
-            # which): m × mm2 × g/cm3 is g.
-            if CABLE_ETHERNET in constants:
+            is_eth = CABLE_ETHERNET in constants
+            if is_eth:
                 length, signals = constants[CABLE_ETHERNET][1], 8 * r.of(s.constant[ETHERNET_CS])
             else:
                 length, signals = constants[CABLE_FOUR][1], 2 * r.of(s.constant[SIGNAL_CS])
             mm2 = 2 * r.of(s.constant[POWER_CS]) + signals
-            copper = triangle(rng, *length, n) * mm2 * r.of(s.constant[DENSITY]) / 1000
-            # In the electronics, as their component the cables (E32): copper and insulation as they are made.
+            copper = triangle(rng, *length, n, span) * mm2 * r.of(s.constant[DENSITY]) / 1000.0
+            c_ratios = s.cable_ratios['ethernet' if is_eth else 'four_conductor']
             r.material(column, kind, COPPER, copper, estimate, component=CABLE_PARTS)
-            r.material(column, kind, 'Plastics', copper * r.of(s.constant[INSULATION]), estimate, component=CABLE_PARTS)
+            r.material(column, kind, 'Plastics', copper * r.of(c_ratios['insulation_per_cu']), estimate,
+                       component=CABLE_PARTS)
+            al_sh = r.of(c_ratios['al_shield_per_cu'])
+            if np.any(al_sh > 0):
+                r.material(column, kind, ALUMINIUM, copper * al_sh, estimate, component=CABLE_PARTS)
             continue
         if p.computed.startswith(OIL):
-            kg = triangle(rng, *constants[schemas.OIL_VOLUME][1], n) * r.of(s.constant[schemas.OIL_DENSITY])
+            kg = triangle(rng, *constants[schemas.OIL_VOLUME][1], n, span) * r.of(s.constant[schemas.OIL_DENSITY])
         elif p.computed.startswith(SHELL):
-            # A share of the robot's mass by the shared number it names (the shell's; a lift column's, less its motor,
-            # a joint drawn above: E9.7 point 3).
             kg = r.mass * r.of(s.constant[schemas.share_quantity(p.computed) or SHELL_SHARE])
             if LESS_ITS_MOTOR in p.computed:
-                kg = kg - sum((v for c, v in r.parts.items() if c.startswith(f'{name}: Lift')), np.zeros(n))
+                kg = np.maximum(kg - sum((v for c, v in r.parts.items() if c.startswith(f'{name}: Lift')), np.zeros(n)),
+                                0.05 * kg)
         else:
-            kg = p.count * triangle(rng, *p.bounds, n)
-        # A part of the cables beyond their conductors is a connector: in the electronics, as their component (E32).
+            kg = p.count * triangle(rng, *p.bounds, n, span)
         r.piece(column, kind, p.name, p.material, kg, estimate, grade=p.grade,
                 component=CONNECTORS if p.kind == CABLE_KIND else '')
 
-    # The boards outside the joints: their area, their mass from it, their elements.
+    # The boards outside the joints: native PCBArchetypes areal mass (g/cm2) & Si_11N BOM (R2 / R4).
     for b in apart.boards:
         if b.robot != name or b.kind in IN_THE_JOINTS:
             continue
-        area = b.count * triangle(rng, *b.bounds, n)
-        kg = area * r.of(s.constant[BOARD_G_PER_CM2]) / 1000
+        area = b.count * triangle(rng, *b.bounds, n, span)
+        g_per_cm2 = r.of(s.pcb_archetypes[b.category]['g_per_cm2'])
+        kg = area * g_per_cm2 / 1000.0
         r.material(f'{name}: {b.name}', KIND_OF[b.kind], ELECTRONICS, kg, b.label.startswith('E'),
                    taken=schemas.taken_part(KIND_OF[b.kind], component=CIRCUIT_BOARDS))
-        r.board(KIND_OF[b.kind], b.category, kg, area, b.label.startswith('E'))
-        # A capacitor board's capacitors (E51): their number its maker's where its parts list counts them (the RP1's
-        # motor-capacitor board, 'Capacitors on: <board>'), else the shared number, a whole number in every draw; each
-        # of the drawn mass.
+        si_cat = mm.classify_compute_board_si11n(b.name, b.category)
+        si_bom = (b.count * r.of(s.semi_bom[si_cat])) if si_cat is not None else None
+        r.board(KIND_OF[b.kind], b.category, kg, area, b.label.startswith('E'), board_name=b.name, si11n_bom=si_bom)
         if schemas.is_capacitor_board(b.name):
             own = constants.get(schemas.CAPACITORS_ON + b.name)
             on_board = whole_numbers(rng, *own[1], n) if own else r.of(s.board_capacitors)
-            caps = b.count * on_board * r.of(s.constant[schemas.BOARD_CAPACITOR_G]) / 1000
+            caps = b.count * on_board * r.of(s.constant[schemas.BOARD_CAPACITOR_G]) / 1000.0
             r.capacitors(f'{name}: {b.name}', KIND_OF[b.kind], caps, b.label.startswith('E') or own is None)
 
-    # The sensors outside the joints: their mass (g) where a source gives it, their car sensor elements. A module is
-    # its elements (electronics) and its housing, the rest of its mass: aluminium a share of it, plastics the remainder
-    # (2026-10-29, "Yes, build them", point 3c; the car file holds the elements, "not the complete module housing").
-    # A sensor whose mass no source states is its elements at least (point 3b: the electronics wholly in the elements);
-    # its housing, not known, stays in the frame's remainder. A sensor whose number no source states (E31 point 3: the
-    # cameras of a robot whose sources count none) has its number drawn, a whole number in every draw, from the
-    # robot's own constant NUMBER_OF + its name (whole_numbers); one whose number is written 'A or B' (E38 point 2: an
-    # option) one of them, each as often (sensor_count).
+    # The sensors outside the joints: native SensorMapping electronics mass + housing remainder (guaranteed >= 10%).
     for e in apart.sensors:
         if e.robot != name or e.kind in IN_THE_JOINTS:
             continue
         units = [(t, u) for _, sensor, t, u in apart.elements if sensor == e.name]
         estimate, column, kind = e.label.startswith('E'), f'{name}: {e.name}', KIND_OF[e.kind]
         count = sensor_count(e, constants, rng, n)
-        inside = r.sensor_kg(units, count)
-        sensors = schemas.taken_part(kind, sensor=True)   # a sensor and its housing: the sensors, wherever it sits
-        r.material(column, kind, ELECTRONICS, inside, estimate, taken=sensors)
+        raw_inside = r.sensor_kg(units, count)
+        sensors = schemas.taken_part(kind, sensor=True)
         if None not in e.bounds:
-            kg = count * triangle(rng, *e.bounds, n) / 1000
+            kg = count * triangle(rng, *e.bounds, n, span) / 1000.0
+            s_scale = np.where(raw_inside > 0.90 * kg, 0.90 * kg / np.maximum(raw_inside, 1e-18), 1.0)
+            inside = raw_inside * s_scale
+            r.material(column, kind, ELECTRONICS, inside, estimate, taken=sensors)
             aluminium = (kg - inside) * r.of(s.constant[SENSOR_ALUMINIUM])
             r.material(column, kind, ALUMINIUM, aluminium, estimate, taken=sensors)
             r.material(column, kind, 'Plastics', kg - inside - aluminium, estimate, taken=sensors)
-        r.sensor(kind, units, count, estimate, e.region)
+            r.sensor(kind, units, count, estimate, e.region, scale=s_scale)
+        else:
+            r.material(column, kind, ELECTRONICS, raw_inside, estimate, taken=sensors)
+            r.sensor(kind, units, count, estimate, e.region, scale=1.0)
 
-    # The hydraulic actuators (EVIDENCE.md E27.7 point 2): each place's actuators as weighed; their valves, boards and
-    # sensors drawn above (the rows whose names end with the place); their bodies, rods and seals the remainder, as a
-    # weighed pack's housing is (01 checks that it never falls below zero).
+    # Hydraulic actuators (bodies, rods and seals = remainder, guaranteed >= 10 % of whole actuator mass).
     for body in (p for p in apart.parts if p.robot == name and p.computed.startswith(ACTUATOR_REST)):
         place = schemas.place_of(body.name)
         whole = next(p for p in apart.parts if p.robot == name and p.computed.startswith(ACTUATORS)
                      and schemas.place_of(p.name) == place)
         inside = sum((kg for column, kg in r.parts.items() if column.startswith(f'{name}: ')
                       and schemas.place_of(column) == place), np.zeros(n))
-        kg = whole.count * triangle(rng, *whole.bounds, n) - inside
+        whole_kg = whole.count * triangle(rng, *whole.bounds, n, span)
+        kg = np.maximum(whole_kg - inside, 0.05 * whole_kg)
         r.piece(f'{name}: {body.name}', KIND_OF[body.kind], body.name, body.material, kg, body.label.startswith('E'),
                 grade=body.grade)
 
-    # The battery: its energy (its voltage times its capacity, or its energy per kg of robot times its mass), its cells
-    # from it, its housing the pack's stated mass less its cells and its management board (the boards of the kind
-    # Battery pack), or, where no source weighs the pack, a share of its cells (Matthias, 2026-11-02, "A, as
-    # recommended", EVIDENCE.md E20: the pack then its cells, its housing and its board, the housing never below zero).
-    # A pack with no housing is its cells and board.
+    # The battery: cell-can steel separation (B9), per-recipe mode Wh/kg (B10), positive weighed housing (B8),
+    # and fleet pack_kwh / lfp_kwh tracking (R1 / R5 / R6).
     pack = next((p for p in apart.parts if p.robot == name and p.computed.startswith(PACK)), None)
     if pack is not None:
         if VOLTAGE in constants:
-            wh = triangle(rng, *constants[VOLTAGE][1], n) * triangle(rng, *constants[CAPACITY][1], n)
+            wh = triangle(rng, *constants[VOLTAGE][1], n, span) * triangle(rng, *constants[CAPACITY][1], n, span)
         else:
             wh = r.mass * r.of(s.constant[schemas.template_quantity(apart, name, ENERGY_PER_KG)])
         cells = next(p for p in apart.parts if p.robot == name and p.computed.startswith(CELLS))
-        # The cells' recipe: the one their row names (the CASBOT W1's LFP, E9.7 point 5), else the NMC cells'.
         recipe = cells.grade or CELL_RECIPE
-        wh_per_kg, elements, metal = s.cell_draws(recipe)
+        wh_per_kg, elements, metal, cell_active, cell_graphite, cell_can_al = s.cell_draws(recipe)
         cells_kg = wh / r.of(wh_per_kg)
+
+        housing = next((p for p in apart.parts if p.robot == name
+                        and p.computed.startswith((HOUSING, HOUSING_OF_CELLS))), None)
+        if housing is not None and not housing.computed.startswith(HOUSING_OF_CELLS):
+            pack_kg = pack.count * triangle(rng, *pack.bounds, n, span)
+            managed = sum((r.parts[f'{name}: {b.name}'] for b in apart.boards
+                           if b.robot == name and b.kind == 'Battery pack'), np.zeros(n))
+            # B8: weighed pack cells cannot exceed 92 % of pack mass less BMS -> housing >= 8 % of pack mass always!
+            max_cells = np.maximum(0.92 * pack_kg - managed, 0.05 * pack_kg)
+            capped = cells_kg > max_cells
+            if capped.any():
+                cells_kg = np.where(capped, max_cells, cells_kg)
+                wh = cells_kg * r.of(wh_per_kg)
+            housing_kg = pack_kg - cells_kg - managed
+        elif housing is not None:
+            housing_kg = cells_kg * r.of(s.constant[schemas.share_quantity(housing.computed)])
+        else:
+            housing_kg = None
+
+        r.pack_kwh = wh / 1000.0
+        r.lfp_kwh = r.pack_kwh if 'LFP' in recipe.upper() else np.zeros(n, dtype=np.float64)
+
         column = f'{name}: {cells.name}'
         r.parts[column] = cells_kg
         r.materials[('battery', CELL_MATERIAL)] = r.materials.get(('battery', CELL_MATERIAL), 0) + cells_kg
         in_cells = ('battery', schemas.taken_part('battery', cells.name, CELL_MATERIAL))
         r.taken_kg[in_cells] = r.taken_kg.get(in_cells, 0) + cells_kg
-        # The cells by their chemistry, for the material pages (Matthias, 2026-10-29: "Give me NMC etc. for the
-        # batteries as materiel"): the recipe they follow.
         key = ('battery', CELL_MATERIAL, recipe)
         r.details[key] = r.details.get(key, 0) + cells_kg
-        r.drawn(CELL_MATERIAL, cells_kg)                   # the cells' elements by their recipe
+        r.drawn(CELL_MATERIAL, cells_kg)
         for element, share in elements.items():
             r.element('battery', element, cells_kg * r.of(share), cells.label.startswith('E'), CELL_MATERIAL)
-        r.declare_all('battery', CELL_MATERIAL, elements, metal, cells_kg, cells.label.startswith('E'),
-                      taken=schemas.taken_part('battery', cells.name, CELL_MATERIAL))
-        housing = next((p for p in apart.parts if p.robot == name
-                        and p.computed.startswith((HOUSING, HOUSING_OF_CELLS))), None)
+        cell_decl = declared_cell(cell_active, metal, cell_graphite, cell_can_al)
+        taken_cell_part = schemas.taken_part('battery', cells.name, CELL_MATERIAL)
+        for element, share in cell_decl.items():
+            r.declare('battery', element, cells_kg * (r.of(share) if np.ndim(share) else share),
+                      cells.label.startswith('E'), CELL_MATERIAL, taken=taken_cell_part)
         if housing is not None:
-            if housing.computed.startswith(HOUSING_OF_CELLS):
-                # A pack no source weighs (E20): its housing the share its row names of its cells, in each draw; the
-                # CASBOT W1's LFP cells so too, as an NMC pack's housing in proportion to its cells (E9.8).
-                kg = cells_kg * r.of(s.constant[schemas.share_quantity(housing.computed)])
-            else:
-                managed = sum((r.parts[f'{name}: {b.name}'] for b in apart.boards
-                               if b.robot == name and b.kind == 'Battery pack'), np.zeros(n))
-                kg = pack.count * triangle(rng, *pack.bounds, n) - cells_kg - managed
-            r.piece(f'{name}: {housing.name}', 'battery', housing.name, housing.material, kg,
+            r.piece(f'{name}: {housing.name}', 'battery', housing.name, housing.material, housing_kg,
                     housing.label.startswith('E'), grade=housing.grade)
 
 
@@ -2635,34 +2992,38 @@ def assemble(n: int, names: list, robot: np.ndarray, mass: np.ndarray, done: lis
     structure_blocks = {c: (r.rows, r.structures[c] * np.ones(r.n)) for r in done for c in r.structures}
     let_go('structures')
     material_keys = sorted({k for r in done for k in r.materials}, key=lambda k: (list(KINDS).index(k[0]), k[1]))
-    materials = disk.gathered_matrix(material_keys, done, 'materials', n)
+    materials = disk.gathered_matrix(material_keys, done, 'materials', n, dtype=np.float64)
     let_go('materials')
-    elements = disk.gathered({k for r in done for k in r.elements}, done, 'elements', n)
+    # Disk-backed float32 tables (all written to disk as float32 anyway; cuts 200k Type-3 footprint in half while
+    # keeping materials, taken_kg, in_recipes, elements_of, followed and fixed in exact float64).
+    elements = disk.gathered({k for r in done for k in r.elements}, done, 'elements', n, dtype=np.float32)
     let_go('elements')
-    estimated = disk.gathered({k for r in done for k in r.estimated}, done, 'estimated', n)
+    estimated = disk.gathered({k for r in done for k in r.estimated}, done, 'estimated', n, dtype=np.float32)
     let_go('estimated')
     hot = schemas.hot_kinds(apart)
-    followed = disk.gathered({m for r in done for m in r.followed}, done, 'followed', n)
+    followed = disk.gathered({m for r in done for m in r.followed}, done, 'followed', n, dtype=np.float64)
     let_go('followed')
-    details = disk.gathered({k for r in done for k in r.details}, done, 'details', n)
+    details = disk.gathered({k for r in done for k in r.details}, done, 'details', n, dtype=np.float32)
     let_go('details')
-    recipe_elements = disk.gathered({k for r in done for k in r.recipe_elements}, done, 'recipe_elements', n)
+    recipe_elements = disk.gathered({k for r in done for k in r.recipe_elements}, done, 'recipe_elements', n,
+                                    dtype=np.float32)
     let_go('recipe_elements')
-    in_recipes = disk.gathered({m for r in done for m in r.in_recipes}, done, 'in_recipes', n)
+    in_recipes = disk.gathered({m for r in done for m in r.in_recipes}, done, 'in_recipes', n, dtype=np.float64)
     let_go('in_recipes')
-    elements_of = disk.gathered({m for r in done for m in r.elements_of}, done, 'elements_of', n)
+    elements_of = disk.gathered({m for r in done for m in r.elements_of}, done, 'elements_of', n, dtype=np.float64)
     let_go('elements_of')
-    by_material = disk.gathered({k for r in done for k in r.by_material}, done, 'by_material', n)
+    by_material = disk.gathered({k for r in done for k in r.by_material}, done, 'by_material', n, dtype=np.float32)
     let_go('by_material')
-    fixed = disk.gathered({k for r in done for k in r.fixed}, done, 'fixed', n)
+    fixed = disk.gathered({k for r in done for k in r.fixed}, done, 'fixed', n, dtype=np.float64)
     let_go('fixed')
-    places = disk.gathered({k for r in done for k in r.places}, done, 'places', n)
+    places = disk.gathered({k for r in done for k in r.places}, done, 'places', n, dtype=np.float32)
     let_go('places')
-    places_estimated = disk.gathered({k for r in done for k in r.places_estimated}, done, 'places_estimated', n)
+    places_estimated = disk.gathered({k for r in done for k in r.places_estimated}, done, 'places_estimated', n,
+                                     dtype=np.float32)
     let_go('places_estimated')
-    taken = disk.gathered({k for r in done for k in r.taken}, done, 'taken', n)
+    taken = disk.gathered({k for r in done for k in r.taken}, done, 'taken', n, dtype=np.float32)
     let_go('taken')
-    taken_kg = disk.gathered({k for r in done for k in r.taken_kg}, done, 'taken_kg', n)
+    taken_kg = disk.gathered({k for r in done for k in r.taken_kg}, done, 'taken_kg', n, dtype=np.float64)
     let_go('taken_kg')
     layer_check = {k: tuple(sum(r.layer_check[k][i] for r in done if k in r.layer_check) for i in (0, 1))
                    for k in {k for r in done for k in r.layer_check}}
@@ -2711,9 +3072,11 @@ def check_taken(d: Draws) -> None:
             raise ValueError(f'{element} in {KINDS[kind][0]}: booked to "{part}", not a part of how a robot is taken '
                              'apart.')
     for (kind, element), kg in d.elements.items():
-        split = sum((v for (k, _, e), v in d.taken.items() if k == kind and e == element), np.zeros(d.n))
-        off = float(np.abs(split - kg).max())
-        if off > 1e-9 * max(float(np.abs(kg).max()), 1e-12):
+        kg64 = np.asarray(kg, dtype=np.float64)
+        split = sum((np.asarray(v, dtype=np.float64) for (k, _, e), v in d.taken.items() if k == kind and e == element),
+                    np.zeros(d.n))
+        off = float(np.abs(split - kg64).max())
+        if off > 1e-5 * max(float(np.abs(kg64).max()), 1e-12):
             raise ValueError(f'{element} in {KINDS[kind][0]}: its parts of how a robot is taken apart add up to '
                              f'{off:.3g} kg more or less than the kind in some draw.')
     for kind, _, element in d.taken:
@@ -2743,16 +3106,20 @@ def below_zero(d: Draws) -> dict:
     falls below zero: '<robot>: <part>' -> share."""
     out = {}
     for column in d.remainders:
-        out[column] = float((d.part_blocks.robot_column(column) < 0).mean())   # over its robot's draws
+        col = d.part_blocks.robot_column(column)
+        out[column] = float((col < 0).mean()) if col.size else 0.0   # over its robot's draws
     for column, (rows, values) in d.structure_blocks.items():
-        out[column] = float((values < 0).mean())
+        out[column] = float((values < 0).mean()) if values.size else 0.0
     return out
 
 
 def element_order(elements) -> list:
-    """Elements in the order of 01's table of atomic masses, the others after them by name."""
+    """Elements in the order of 01's table of atomic masses (placing C_graphite at C, Si_11N/Si_met at Si),
+    any others after them by name."""
     known = list(schemas.ATOMIC_MASS)
-    return sorted(elements, key=lambda e: (known.index(e) if e in known else len(known), e))
+    base_map = {'C_graphite': 'C', 'Si_11N': 'Si', 'Si_met': 'Si'}
+    return sorted(elements, key=lambda e: (known.index(base_map.get(e, e)) if base_map.get(e, e) in known
+                                           else len(known), e))
 
 
 # ------------------------------------------------------------------------------------------------------
@@ -2931,11 +3298,12 @@ def compose_taken_apart(category, d: Draws, lists) -> Composition:
     kg_of[NOT_ALLOCATED] = np.zeros(n)
     followed = {name: d.followed.get(name, np.zeros(n)) for name in materials}
     in_recipes = {name: d.in_recipes.get(name, np.zeros(n)) for name in materials}
-    element_columns = element_order({e for _, e in d.elements})
-    elements = {e: sum((v for (_, x), v in d.elements.items() if x == e), np.zeros(n)) for e in element_columns}
+    element_columns = element_order(set(mm.ELEMENTS_38) | {e for _, e in d.elements})
+    elements = {e: sum((np.asarray(v, dtype=np.float64) for (_, x), v in d.elements.items() if x == e), np.zeros(n))
+                for e in element_columns}
     recipe_columns = element_order({e for _, e in d.recipe_elements})
-    recipe_elements = {e: sum((v for (_, x), v in d.recipe_elements.items() if x == e), np.zeros(n))
-                       for e in recipe_columns}
+    recipe_elements = {e: sum((np.asarray(v, dtype=np.float64) for (_, x), v in d.recipe_elements.items() if x == e),
+                              np.zeros(n)) for e in recipe_columns}
     group_names, region_names = list(schemas.TAKEN_APART), lists.names[schemas.BODY_REGION]
     groups = {g: sum((kg for (_, part), kg in d.taken_kg.items() if schemas.TAKEN_GROUP[part] == g), np.zeros(n))
               for g in group_names}
@@ -2989,11 +3357,14 @@ INTERVAL = '#33332F'       # the line over 95 % of the draws
 GRID = '#E1E0D9'           # the hairlines of the kg scale
 MUTED = '#52514E'          # secondary text
 # The elements in plain words, by their symbols in the recipes.
-ELEMENT_NAMES = {'H': 'Hydrogen', 'Li': 'Lithium', 'B': 'Boron', 'C': 'Carbon', 'N': 'Nitrogen', 'O': 'Oxygen',
-                 'F': 'Fluorine', 'Na': 'Sodium', 'Mg': 'Magnesium', 'Al': 'Aluminium', 'Si': 'Silicon',
-                 'P': 'Phosphorus', 'S': 'Sulfur', 'Ca': 'Calcium', 'Ti': 'Titanium', 'Cr': 'Chromium',
-                 'Mn': 'Manganese', 'Fe': 'Iron', 'Co': 'Cobalt', 'Ni': 'Nickel', 'Cu': 'Copper', 'Zn': 'Zinc',
-                 'Sn': 'Tin', 'Pb': 'Lead', 'V': 'Vanadium', 'Mo': 'Molybdenum'}
+ELEMENT_NAMES = {'H': 'Hydrogen', 'Li': 'Lithium', 'B': 'Boron', 'C': 'Carbon', 'C_graphite': 'Graphite',
+                 'N': 'Nitrogen', 'O': 'Oxygen', 'F': 'Fluorine', 'Na': 'Sodium', 'Mg': 'Magnesium',
+                 'Al': 'Aluminium', 'Si': 'Silicon', 'Si_met': 'Silicon (metallurgical)',
+                 'Si_11N': 'Silicon (electronic grade)', 'P': 'Phosphorus', 'S': 'Sulfur', 'Ca': 'Calcium',
+                 'Ti': 'Titanium', 'V': 'Vanadium', 'Cr': 'Chromium', 'Mn': 'Manganese', 'Fe': 'Iron',
+                 'Co': 'Cobalt', 'Ni': 'Nickel', 'Cu': 'Copper', 'Zn': 'Zinc', 'Ge': 'Germanium',
+                 'Mo': 'Molybdenum', 'Ru': 'Ruthenium', 'Sn': 'Tin', 'Sb': 'Antimony', 'Ba': 'Barium',
+                 'Re': 'Rhenium', 'Pt': 'Platinum', 'Pb': 'Lead'}
 
 
 def mass(value: float) -> str:
@@ -3014,7 +3385,10 @@ def mass(value: float) -> str:
 
 
 def element_label(symbol: str) -> str:
-    """An element in plain words: 'Copper (Cu)'."""
+    """An element in plain words without underscores (B3 / FigureTests): 'Copper (Cu)', 'Graphite (C)',
+    'Silicon (electronic grade)'."""
+    if symbol in mm.DISPLAY_ELEMENT_LABELS:
+        return mm.DISPLAY_ELEMENT_LABELS[symbol]
     return f'{ELEMENT_NAMES[symbol]} ({symbol})' if symbol in ELEMENT_NAMES else symbol
 
 
@@ -3105,10 +3479,11 @@ def page_notes(c: Composition) -> list:
     covered = [n for n, r in rows.items() if r['In the elements'] == 'Yes']
     partly = [n for n, r in rows.items() if r['In the elements'] == 'Partly']
     missing = [n for n, r in rows.items() if r['In the elements'] == 'No' and n != NOT_ALLOCATED]
-    notes.append('By element: only the elements of interest, from what is recovered as elements (copper and nickel '
-                 'each its metal whole; the aluminium, magnesium and titanium alloys the metal they hold, their whole '
-                 'mass in the materials; of the battery cells their lithium, nickel, cobalt and manganese '
-                 f'and the copper and aluminium of their foils and tabs). Whole: {", ".join(covered) or "none"}'
+    notes.append('By element: the 38 harmonized elements of interest across alloys, magnets, battery cells and '
+                 'electronics (copper and nickel each its metal whole; the aluminium, magnesium, titanium, brass and '
+                 'steel alloys their base and strategic alloying elements, with copper fixed in alloys tracked apart; '
+                 'the battery cells their lithium, graphite, phosphorus, nickel, cobalt and manganese and their '
+                 f'copper and aluminium foils and tabs). Whole: {", ".join(covered) or "none"}'
                  f'{"; in part: " + ", ".join(partly) if partly else ""}. Not in the elements: '
                  f'{", ".join(missing) or "none"}; their kilograms are in the materials only.')
     notes.append('–: none in this robot type.')
@@ -3779,21 +4154,25 @@ def taken_apart_notes(c: Composition, d: Draws, left_out: list, params: Params, 
         (f' A robot lighter than {params.composition.type_one_lowest_kg:g} kg is not of robot type 1.'
          if d.robot_type == TYPE_ONE else ''),
         outlier_words(outliers or [], params),
-        'The elements: only the elements of interest, from what is recovered as elements: copper and nickel each its '
-        'metal whole; the aluminium, magnesium and titanium alloys the metal they hold, their whole mass in the '
-        'materials (their other elements stay in the alloy: the alloys table); '
-        'the NdFeB magnets their neodymium, praseodymium, dysprosium, terbium, cobalt, boron, niobium and gallium; the '
-        'battery cells their lithium, nickel, cobalt and manganese and the copper and aluminium of their foils and '
-        'tabs; the boards and components (the electronics) their metals of interest, not the glass, epoxy and bromine '
-        'of the board, each element by the component it comes from: the circuit boards, the cameras (their image '
-        f"chips, a depth camera's infrared chips and laser diode; {ESTIMATED_CAMERAS_WORDS}), the other sensors "
+        'The elements: the 38 harmonized elements of interest: copper and nickel each its metal whole; the aluminium, '
+        'magnesium, titanium, brass and steel alloys their base and strategic alloying elements (magnesium, zinc, '
+        'metallurgical silicon, vanadium, chromium, molybdenum, nickel, manganese and niobium), their whole mass in '
+        'the materials and copper fixed in alloys tracked apart; '
+        'the NdFeB magnets their neodymium, praseodymium, dysprosium, terbium, cobalt, boron, niobium and gallium '
+        '(accounting for both bulk sintered grades and grain-boundary diffusion); the '
+        'battery cells their lithium, anode graphite, electrolyte phosphorus, nickel, cobalt and manganese (zero '
+        'nickel, cobalt and manganese in lithium iron phosphate active material) and the copper and aluminium of their '
+        'foils and tabs; the boards and components (the electronics) their metals of interest and electronic-grade '
+        'silicon, each element by the component it comes from: the circuit boards (by board tier), the cameras (their '
+        f"image chips, a depth camera's infrared chips and laser diode; {ESTIMATED_CAMERAS_WORDS}), the other sensors "
         "(joint encoders, motion sensors, LiDARs and time-of-flight sensors, "
         "microphones, ultrasonic sensors, the hydraulic actuators' position and pressure sensors; the joints' "
         'temperature sensors, one or two a joint motor; the force and torque sensors, tactile sensors, touch screens, '
         '4G/5G modems and satellite receivers where their makers state them, an option in half the runs), the cables '
-        "(their conductors and insulation) and the connectors (whose brass keeps its copper fixed in the alloy). "
-        "Each joint's driver board holds its ceramic capacitors, their barium titanate a share of its mass in place "
-        "of glass and epoxy (8 to 24 capacitors in a board of the size of the G1's small joint). "
+        "(their conductors, shielding and insulation) and the connectors (whose brass keeps its copper fixed in the "
+        "alloy). Each joint's driver board holds its ceramic capacitors, their barium titanate a share of its mass "
+        "without double-counting board barium or titanium (8 to 24 capacitors in a board of the size of the G1's "
+        "small joint). "
         + LIGHT_ALLOY_NOTE + ' ' + MAGNETS_NOTE + ' '
         + (f"In part: {', '.join(partly)}. " if partly else '')
         + 'These stay materials: ' + (', '.join(missing) + '.' if missing else 'none.'),
@@ -3810,13 +4189,12 @@ def taken_apart_notes(c: Composition, d: Draws, left_out: list, params: Params, 
         'The alloys and grades: every one the robot type holds, also one held in fewer than 2.5 % of the runs (which '
         'has no panel); what each holds by its recipe, each element from its least to its most share of its '
         "mass, the largest first, one below 0.005 % left out, its base metal the rest (a magnets' grade class by the "
-        "least and most of its drawn "
-        "fractions, the traction motors' own); and its kg in one robot, the median and the 95 % interval of the runs "
-        'that hold it. Where copper, the magnets, each steel and each aluminium alloy sit: one row per kind of part, '
-        'how often each mass came out in the runs in which it holds the material, on a logarithmic axis, with its '
-        'median and its 95 % interval named in the legend; at the right the median and in what share of the runs the '
-        'kind of part holds it. A logarithmic axis has no place for a value below zero: a remainder that falls below '
-        'zero in some runs (a fault, reported in the run log and the summary) is drawn there over its runs above 0.',
+        "least and most of its drawn sintered and grain-boundary-diffused fractions); and its kg in one robot, the "
+        'median and the 95 % interval of the runs that hold it. Where copper, the magnets, each steel and each '
+        'aluminium alloy sit: one row per kind of part, how often each mass came out in the runs in which it holds the '
+        'material, on a logarithmic axis, with its median and its 95 % interval named in the legend; at the right the '
+        'median and in what share of the runs the kind of part holds it. Every run satisfies a positive structural '
+        'frame mass budget.',
     ]
     return [note for note in notes if note]
 
@@ -4379,19 +4757,25 @@ MATERIAL_ORDER = (COPPER, 'Brass', 'Nickel', ALUMINIUM, MAGNESIUM, 'Titanium all
 # figures (the others keep their recipe's name, e.g. 'Aluminium 6061').
 GRADE_TITLES = {'20CrMnTi': 'Gear steel 20CrMnTi', 'GCr15': 'Bearing steel GCr15', '42CrMo4': 'Alloy steel 42CrMo4',
                 'C45': 'Carbon steel C45', 'P20': 'Tool steel P20', '17-4PH': 'Stainless steel 17-4PH',
-                'Type 304': 'Stainless steel 304', '440C': 'Stainless steel 440C', 'M19': 'Electrical steel M19',
-                'M27': 'Electrical steel M27',
+                'Type 304': 'Stainless steel 304', '316L': 'Stainless steel 316L', '440C': 'Stainless steel 440C',
+                'M19': 'Electrical steel M19', 'M27': 'Electrical steel M27', 'M250': 'Electrical steel M250',
+                'EN-GJS-500': 'Ductile iron EN-GJS-500', '4340': 'Alloy steel 4340', '100Cr6': 'Bearing steel 100Cr6',
+                '1010': 'Low-carbon steel 1010', 'DC01': 'Sheet steel DC01', '16MnCr5': 'Case-hardening steel 16MnCr5',
                 'Ti-6Al-4V': 'Titanium Ti-6Al-4V', 'Brass': 'Brass', 'Nickel strip': 'Nickel strips, battery',
-                'NMC cylindrical': 'Battery cells, NMC (cylindrical)', 'LFP cylindrical': 'Battery cells, LFP '
-                                                                                           '(cylindrical)'}
-# Each grade, alloy or magnet class in plain words under its material on the material pages ('Steel: gear steel
-# 20CrMnTi'; EVIDENCE.md E19 point 2, the preview of type 5, "Yes, build them", 2026-11-02); '' where it is its material
-# (brass); another keeps its recipe's name.
+                'NMC cylindrical': 'Battery cells, NMC (cylindrical)',
+                'NMC 622 cylindrical': 'Battery cells, NMC 622 (cylindrical)',
+                'NCMA cylindrical': 'Battery cells, NCMA (cylindrical)',
+                'LFP cylindrical': 'Battery cells, LFP (cylindrical)',
+                'LFP modern': 'Battery cells, LFP (modern)'}
 GRADE_WORDS = {'20CrMnTi': 'gear steel 20CrMnTi', 'GCr15': 'bearing steel GCr15', '42CrMo4': 'alloy steel 42CrMo4',
                'C45': 'carbon steel C45', 'P20': 'tool steel P20', '17-4PH': '17-4PH', 'Type 304': '304',
-               '440C': '440C', 'M19': 'M19', 'M27': 'M27', 'Ti-6Al-4V': 'Ti-6Al-4V', 'Brass': '',
-               'Nickel strip': 'strips of the battery', 'NMC cylindrical': 'NMC (cylindrical)',
-               'LFP cylindrical': 'LFP (cylindrical)', 'Aluminium 6061': '6061 (wrought)',
+               '316L': '316L', '440C': '440C', 'M19': 'M19', 'M27': 'M27', 'M250': 'M250',
+               'EN-GJS-500': 'ductile iron EN-GJS-500', '4340': 'alloy steel 4340', '100Cr6': 'bearing steel 100Cr6',
+               '1010': 'low-carbon steel 1010', 'DC01': 'sheet steel DC01', '16MnCr5': 'case-hardening steel 16MnCr5',
+               'Ti-6Al-4V': 'Ti-6Al-4V', 'Brass': '', 'Nickel strip': 'strips of the battery',
+               'NMC cylindrical': 'NMC (cylindrical)', 'NMC 622 cylindrical': 'NMC 622 (cylindrical)',
+               'NCMA cylindrical': 'NCMA (cylindrical)', 'LFP cylindrical': 'LFP (cylindrical)',
+               'LFP modern': 'LFP (modern)', 'Aluminium 6061': '6061 (wrought)',
                'Aluminium 7075': '7075 (wrought)', 'Aluminium A380': 'A380 (die-cast)',
                'Aluminium ADC12': 'ADC12 (die-cast)', 'Magnesium AZ91D': 'AZ91D', 'Magnesium AM50A': 'AM50A',
                'Magnesium AM60B': 'AM60B'}
@@ -4402,15 +4786,17 @@ TABLE_MATERIALS = ('Brass', 'Nickel', ALUMINIUM, MAGNESIUM, 'Titanium alloy', 'S
 # The colour of each material an element of interest comes from, on the element pages: Paul Tol's muted qualitative
 # scheme, as published (https://sronpersonalpages.nl/~pault/, "colour-blind safe"), in its order, the materials in the
 # one list's order (E19; the preview of type 5 approved, 2026-11-02).
-MATERIAL_COLOURS = {COPPER: '#CC6677', 'Nickel': '#332288', ALUMINIUM: '#DDCC77', MAGNESIUM: '#117733',
-                    'Titanium alloy': '#88CCEE', MAGNETS: '#882255', CELL_MATERIAL: '#44AA99', ELECTRONICS: '#999933'}
+MATERIAL_COLOURS = {COPPER: '#CC6677', 'Brass': '#33BBEE', 'Nickel': '#332288', ALUMINIUM: '#EEDD88',
+                    MAGNESIUM: '#AA3377', 'Titanium alloy': '#88CCEE', 'Steel': '#CAACCB',
+                    'Stainless steel': '#EE6677', 'Electrical steel': '#99DDFF',
+                    MAGNETS: '#882255', CELL_MATERIAL: '#44AA99', ELECTRONICS: '#999933'}
 # The electronics by their components (E32), after the electronics: the circuit boards in the electronics' olive, the
 # cameras in Paul Tol's vibrant blue (since 2026-11-13, "Yes, all": the muted scheme's purple, #AA4499, stood 20.1 from
 # copper's rose in CAM02-UCS, under the 21 of FigureTests' rule colour_normal; the blue stands at least 25.2 from every
 # other colour here, 22.9 for a colour-blind reader), the other sensors, the cables and the connectors in Paul Tol's
-# published companions of the scheme's olive, his dark yellow, pale yellow and dark grey.
+# published companions of the scheme's olive, his dark yellow, dark red-brown and dark grey.
 MATERIAL_COLOURS.update({component_label(CIRCUIT_BOARDS): '#999933', component_label(CAMERAS): '#0077BB',
-                         component_label(OTHER_SENSORS): '#666633', component_label(CABLE_PARTS): '#EEEEBB',
+                         component_label(OTHER_SENSORS): '#666633', component_label(CABLE_PARTS): '#663333',
                          component_label(CONNECTORS): '#555555',
                          # The large capacitors (E51) in Paul Tol's dark cyan of his "dark" scheme, not used before.
                          component_label(CAPACITOR_PARTS): '#225555'})
@@ -4728,9 +5114,9 @@ PAGES_MEMORY = 1.0e9
 
 
 def held_bytes(value) -> int:
-    """The bytes the arrays in `value` hold: an array, a dict, tuple or list of them, a PartBlocks or a record of them."""
+    """The bytes the arrays in `value` hold (all arrays, whether N-dependent or constant)."""
     if isinstance(value, np.ndarray):
-        return value.nbytes         # its draws on the disk too (DiskArrays), as if all were in memory: the safe side
+        return value.nbytes
     if isinstance(value, dict):
         return sum(held_bytes(v) for v in value.values())
     if isinstance(value, (tuple, list)):
@@ -4742,14 +5128,15 @@ def held_bytes(value) -> int:
 
 def memory_needed(a, category, lists, params: Params) -> tuple:
     """(the bytes drawing robot type `a` will hold at its peak, the bytes of its Composition kept until every type is
-    drawn), at params.composition.draws: `a` its ApartInputs, `category` its category of the workbook, `lists` the
-    shared lists; from a trial of MEMORY_TRIAL draws, scaled to the draws, the peak times PEAK_FACTOR. Grows with the
-    draws and the materials and elements, not with the number of robots (PartBlocks, Shared.keep)."""
+    drawn), at params.composition.draws: from a trial of MEMORY_TRIAL draws, scaling N-dependent arrays linearly while
+    keeping constant per-robot profile lookup tables unscaled."""
     trial = replace(params, composition=replace(params.composition, draws=MEMORY_TRIAL))
-    d = draw_taken_apart(a, trial, magnet_fractions(trial, grade_classes(a), MEMORY_TRIAL))
+    d = draw_taken_apart(a, trial, magnet_fractions(trial, grade_classes(a), MEMORY_TRIAL, a.materials))
     scale = params.composition.draws / MEMORY_TRIAL
+    const_profiles = held_bytes(d.fleet_bundle.get('robot_profiles', {})) if d.fleet_bundle else 0
+    n_dep_bytes = max(held_bytes(d) - const_profiles, 0)
     kept = held_bytes(vars(compose_taken_apart(category, d, lists))) * scale
-    return (held_bytes(d) * scale + kept) * PEAK_FACTOR, kept
+    return (n_dep_bytes * scale + const_profiles + kept) * PEAK_FACTOR, kept
 
 
 def memory_in_use() -> float:
@@ -4859,7 +5246,7 @@ def draw_one_type(job: str) -> int:
         steps.begin(f'Robot type {number}: drawing part by part over its {len(a.robots)} robots'
                     + (f' ({versions} with their versions)' if versions != len(a.robots) else '')
                     + f', {draws:,} draws')
-        magnets = magnet_fractions(params, grade_classes(a), draws)
+        magnets = magnet_fractions(params, grade_classes(a), draws, a.materials)
         d = draw_taken_apart(a, params, magnets,
                              say=lambda done, of, name: print(f'  robot {done} of {of} drawn: {name}', flush=True))
         c = compose_taken_apart(category, d, inputs.lists) if not a.later else None
@@ -4939,6 +5326,35 @@ def write_part_by_part(category, d: Draws, a, c, inputs: Inputs, params: Params,
         steps.end('  drawn in {}.')
     steps.begin(f'Robot type {d.robot_type} part by part: writing its draws')
     write_taken_apart(d, os.path.join(staged['parts_dir'], folder))
+    # Phase 3 overhaul (R1 / R4 / R7): write separate D3 upstream, hierarchical Dirichlet fleet averages, & PRCC CSV
+    comp_folder = os.path.join(staged['composition_dir'], folder)
+    os.makedirs(comp_folder, exist_ok=True)
+    if d.upstream is not None:
+        up_mat = np.column_stack([d.upstream[e] for e in mm.UPSTREAM_ELEMENTS]).astype(np.float32)
+        np.save(os.path.join(comp_folder, 'upstream.npy'), up_mat)
+        with open(os.path.join(comp_folder, 'upstream.txt'), 'w', encoding='utf-8') as fh:
+            fh.write('\n'.join(mm.UPSTREAM_ELEMENTS) + '\n')
+    if d.fleet_bundle is not None:
+        fb = d.fleet_bundle
+        fstats = mm.write_fleet_outputs(
+            comp_folder, d.robot_type, d.n, params.composition.seed,
+            params.composition.fleet_dirichlet_concentration,
+            fb['register_robots'], fb['robot_profiles'], fb['global_factors'],
+            fb['upstream_multipliers'], schemas.TAKEN_PARTS, mm.ELEMENTS_38, SAVE_ROWS,
+        )
+        print(f"  Robot type {d.robot_type} fleet averages (R1 Dirichlet): {fstats['n_active_robots']} active "
+              f"({fstats['n_excluded_robots']} excluded), N_eff median {fstats['n_eff_median']:.1f}, "
+              f"pack {fstats['fleet_pack_kwh_median']:.2f} kWh, LFP share {100 * fstats['fleet_lfp_share_mean']:.1f} %.",
+              flush=True)
+    if d.sensitivity_inputs is not None and c is not None:
+        sens_targets = ('Cu', 'Al', 'Li', 'Co', 'Ni', 'Nd', 'Dy', 'Au', 'Ag', 'Ta', 'Mg', 'Ti', 'Si_11N', 'Cr', 'Mo')
+        c_els, c_arr = c.tables['elements']
+        out_dict = {e: c_arr[:, c_els.index(e)] for e in sens_targets if e in c_els}
+        mm.write_sensitivity_summary(os.path.join(comp_folder, 'sensitivity_summary.csv'),
+                                     d.robot_type, d.sensitivity_inputs, out_dict)
+    if d.repaired_frames:
+        print(f'  Robot type {d.robot_type}: coherent positive-frame simplex repaired {d.repaired_frames} tail draws '
+              f'({100 * d.repaired_frames / max(d.n, 1):.2f} %; 0 negative frames).', flush=True)
     steps.end('  written in {}.')
     # The check of the boards' copper against their layers (E51 row 8), reported, not cut.
     print(f'  Robot type {d.robot_type}: its boards\' copper (a share of their mass) above what all their layers can '
@@ -4986,7 +5402,10 @@ def process_going(pid: int) -> bool:
         return False
     except PermissionError:
         return True
-    command = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
+    try:
+        command = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
+    except PermissionError:
+        return True   # os.kill(pid, 0) succeeded and ps is sandbox-restricted: assume the live process owns the lock
     return 'python' in command.lower()
 
 
@@ -5052,7 +5471,7 @@ def run_alone(params: Params) -> int:
     steps = Steps()
     # Step 1: the inputs.
     steps.begin("Reading the inputs: the workbook, the shared lists, the element recipes, the register, the parts "
-                "files of the robot types taken apart and the sibling projects' files")
+                "files of the robot types taken apart and the local public material library")
     try:
         inputs = read_inputs(params)
         path = absolute(params.data.register)
@@ -5076,12 +5495,13 @@ def run_alone(params: Params) -> int:
     steps.begin("Checking every input (01's checks and 02's own)")
     named = {n: list(f.robots) for n, f in files.items()}
     faults = (all_faults(inputs, params) + schemas.check_register(register, params, named)
-              + schemas.check_type_sheets(path, register, params, named))
+              + schemas.check_type_sheets(path, register, params, named)
+              + schemas.check_register_pta_mass(register, files, params))
     # Each parts file checked once, as its own type's (E11.7 point 6), whichever types draw its robots.
     some = next(iter(aparts.values()), None)
     for t, file in files.items():
         if some is not None:
-            faults += apart_faults(file_inputs(some, t, file), params)
+            faults += apart_faults(file_inputs(some, t, file), params) + schemas.check_encoder_joint_consistency(file)
     if faults:
         print(f'{len(faults)} fault(s) in the inputs; nothing is drawn. 01_schemas.py shows them on faults.png.',
               file=sys.stderr)

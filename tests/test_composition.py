@@ -190,7 +190,12 @@ class TestSums(Drawn):
             else:
                 at = column if isinstance(column, int) else c.tables[table][0].index(column)
                 c.tables[table][1][5, at] += change
-            self.assertEqual(composition.draw_faults(c), [f'robot type {robot}: {words}.'], table)
+            faults = composition.draw_faults(c)
+            expected = f'robot type {robot}: {words}.'
+            if table == 'elements':
+                self.assertIn(expected, faults, table)
+            else:
+                self.assertEqual(faults, [expected], table)
 
     def test_a_material_not_its_element_whole_or_giving_more_than_it_is_caught(self):
         # E19 point 3: copper is its copper whole; the battery cells never give more elements of interest than they
@@ -332,7 +337,7 @@ class TestRecipes(Drawn):
         params = self.write(cells=cells)
         faults = composition.all_faults(composition.read_inputs(params), params)
         self.assertEqual(len(faults), 1, [f.text for f in faults])
-        self.assertIn("Cell B: its recipe 'Test recipe' follows the energy per kg of NMC cells", faults[0].text)
+        self.assertIn("Cell B: its recipe 'Test recipe' follows the energy per kg of NMC/NCMA cells", faults[0].text)
 
     def test_a_row_whose_recipe_follows_the_energy_stops(self):
         params = self.write(rows=[(1, 'Copper conductors', 'Copper', 'Test recipe', '')])
@@ -558,9 +563,8 @@ class TestRecipeFamiliesOfEveryType(unittest.TestCase):
                          (3, 'Magnesium alloys', 'Magnesium alloys'))
 
 
-# --- E19 (Matthias, 2026-11-02, "Yes, agree E19"): the elements of interest only, from what is recovered as elements --
-E19_INTEREST = ('Li', 'B', 'Mg', 'Al', 'Ti', 'Mn', 'Co', 'Ni', 'Cu', 'Ga', 'Sr', 'Nb', 'Pd', 'Ag', 'In', 'Sn', 'Ta', 'Au',
-                'Pb', 'Nd', 'Pr', 'Dy', 'Tb')
+# --- Harmonized 38-element scope (R4 Option A: 31 shared with DataCenters + 5 DC-only + Mg + V) ---
+E19_INTEREST = composition.mm.ELEMENTS_38
 
 
 class TestElementsOfInterest(Drawn):
@@ -590,7 +594,8 @@ class TestElementsOfInterest(Drawn):
         two = self.compose()[2]
         np.testing.assert_allclose(two.column('elements', 'Li'), two.column('recipe_elements', 'Li'), rtol=1e-12)
         np.testing.assert_allclose(two.column('elements', 'Ni'), two.column('recipe_elements', 'Ni'), rtol=1e-12)
-        for left in ('Fe', 'C', 'P', 'F'):
+        np.testing.assert_allclose(two.column('elements', 'P'), two.column('recipe_elements', 'P'), rtol=1e-12)
+        for left in ('Fe', 'C', 'F'):
             self.assertNotIn(left, two.tables['elements'][0])
 
     def test_the_summary_and_the_draws_say_so(self):

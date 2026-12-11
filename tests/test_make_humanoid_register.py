@@ -143,7 +143,9 @@ class TestMakeHumanoidRegister(unittest.TestCase):
         by_number = {r.number: r for r in self.register}
         self.assertEqual(by_number[102].mass, (34, 35, 36))          # G1: "35", +- 1 kg
         self.assertEqual(by_number[246].mass, (20, 25, 30))          # QUESTER1: "~20–30", the range
-        self.assertEqual(by_number[325].mass, (72, 73, 74))          # Walker S2: "43, 73", the larger
+        self.assertEqual(by_number[325].mass, (69.0, 70.0, 71.0))    # Walker S2: reconciled to UBws2 "Weight 70kg"
+        self.assertEqual(by_number[238].mass, (399.0, 400.0, 401.0)) # ProWhite: reconciled to 400 kg PTA spec
+        self.assertEqual(by_number[286].mass, (9.8, 10.9, 12.0))     # Synthia: reconciled to 10.9 kg PTA spec
         # No mass stated anywhere, so not in the evaluation (2026-11-01, "A stated mass", EVIDENCE.md E12.4): the
         # PrimeBOT Q1 (its estimate of E5.17 taken out) and the Clone Alpha (its catalogue's text: "not specified").
         # Since batch 3 (E15.7 point 5) also the seven of E15.4, whose sources call the mass unknown, a target or a design.
@@ -297,6 +299,22 @@ class TestMakeHumanoidRegister(unittest.TestCase):
         # Every robot drawn with its own parts but the PrimeBOT Q1, no mass stated since 2026-11-01 (E12.4, E12.6).
         self.assertEqual({n: v for n, v in listed.items() if v != 'drawn: its own parts'},
                          {236: 'not drawn: no mass stated'})
+
+    def test_commercial_tiers_and_fleet_prior_weights(self):
+        # R1 Option A: commercial/early_commercial/prototype/heavy_wheeled_gt200kg/excluded_fleet/not_in_run tiers.
+        by_number = {r.number: r for r in self.register}
+        for num in (44, 202, 208, 237, 286):   # Atlas (old), Nadia, Neo1, PrimeBOT T1 (<15 kg), Synthia (<15 kg)
+            self.assertEqual(by_number[num].commercial_tier, 'excluded_fleet', msg=num)
+            self.assertEqual(by_number[num].fleet_prior_weight, 0.0, msg=num)
+        for num in (13, 21, 60, 62, 89, 109, 238, 348):   # >200 kg wheeled industrial kiosks
+            self.assertEqual(by_number[num].commercial_tier, 'heavy_wheeled_gt200kg', msg=num)
+            self.assertEqual(by_number[num].fleet_prior_weight, 0.15, msg=num)
+        for num in (102, 221, 325, 6, 105):   # G1, Optimus Gen 3, Walker S2, AgiBot A2/G2
+            self.assertEqual(by_number[num].commercial_tier, 'commercial', msg=num)
+            self.assertEqual(by_number[num].fleet_prior_weight, 1.0, msg=num)
+        for num in (43, 98, 222):   # Atlas, Figure 03, Optimus Gen 2
+            self.assertEqual(by_number[num].commercial_tier, 'early_commercial', msg=num)
+            self.assertEqual(by_number[num].fleet_prior_weight, 0.5, msg=num)
 
     def test_it_writes_where_00_says(self):
         self.assertEqual(builder.output_path(Params()), absolute(Params().data.register))

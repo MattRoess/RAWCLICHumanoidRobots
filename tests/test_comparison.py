@@ -403,7 +403,7 @@ class TestComparison(Compared):
                 places = [t.get_text() for a in figure.axes if not a.axison for t in a.texts]
                 self.assertIn('Titanium alloy: none in this robot type', places)
         notes = ' '.join(comparison.notes(robots, [], self.params))
-        self.assertIn('held in the alloys', notes)
+        self.assertIn('held in their alloys', notes)
         for figure in pages.values():
             composition.plt.close(figure)
 
@@ -598,7 +598,7 @@ class TestEveryPageOfTheSixTypes(unittest.TestCase):
         from unittest import mock
         from matplotlib.figure import Figure
         params = Params()
-        files = [absolute(params.data.workbook), absolute(params.data.register), params.data.vehicle_sensor_composition]
+        files = [absolute(params.data.workbook), absolute(params.data.register), absolute(params.data.rawclic_materials)]
         if not all(os.path.exists(f) for f in files):
             raise unittest.SkipTest('the inputs are not on disk')
         cls.folder = tempfile.TemporaryDirectory()

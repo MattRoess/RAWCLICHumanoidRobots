@@ -1,6 +1,112 @@
 # Handover
 
-Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude.
+Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude until 2026-12-09; maintained by Gemini from 2026-12-10.
+
+## 2026-12-11: Phases 1–3 Complete & Verified (Gate 3 Presented) — Start Phase 4 Next
+
+**His words (2026-12-11):**
+- Phase 1 (Gate 1 evidence + 2025–2026 sweep + Phase-0 baseline): **Approved** (`phase1_gate1_robots_evidence.md`).
+- Phase 2 (Gate 2 local public material library, workbook/builder overhaul, `00`/`01` schema overhaul): **Approved** (*"Review is Ok, continue with the next phase"*).
+- Phase 3 (`src/mc_engine.py`, `src/material_models.py`, `02_composition.py`, `03_comparison.py`): **Complete, sandbox-verified & Gate 3 presented** (`phase3_gate3_composition_comparison.md` + `gate3_robots_composition.html`).
+- *"I have soon to leave write handover, commit and push and then stop"*
+
+### Current Status Across Both Projects
+- **Part 1 (`RAWCLICDataCenters`, private repo):** **Untouched during this session.** Matthias launched his `200,000`-draw production run of `03_data_center_it_materials.py` (~110 min). Do NOT modify `RAWCLICDataCenters` until Matthias confirms his production run is complete (or during Phase 5 `PAPER_APPENDIX.md` Parts B–C sync).
+- **Part 2 (`RAWCLICHumanoidRobots`, PUBLIC `main` repo):** **Phases 1, 2, and 3 100 % COMPLETE & VERIFIED.** Production `data/consolidated/`, `data/parts_taken_apart/`, `data/stock_and_flow/`, `data/combined_stock_and_flow/`, and `figures/` remain **100 % untouched** (all verification runs sandboxed in `/tmp/`). **Ready for Gate 3 sign-off and Phase 4 (`04_stock_and_flow.py`, `tools/copy_data_center_draws.py`, `05_combined_stock_and_flow.py`) next session.**
+
+### What Was Completed & Verified (Phases 1–3)
+
+1. **Phase 1 — Read-Only Evidence Gate, 2025–2026 Sweep & Phase-0 Baseline (Approved at Gate 1):**
+   - Verified primary PDFs (`S2` Huabao Securities Tables 3 & 5, `NVIDIA AGX Orin DS-10662-001 v1.5`, `Harmonic Drive CSG_LW`, `TQ RoboDrive ILM`, `Kunwei HRS`) and 3 `1zzq` replacements (Nabtesco/CSG ISO-281 partial-load `6k/12k/22k h`, primary NMC/LFP `80% SOH` cycle-life datasheets, coupled `T_run = E_pack(02) / P_avg(type)`).
+   - Audited 2025–2026 humanoid hardware landscape (`Figure 03`, `Optimus Gen 3`, `Unitree H2/R1`, `Walker S2`, `Atlas`, `AgiBot`) and saved exact Phase-0 200k baseline snapshot to `<scratch>/phase_snapshots/phase0_200k_baseline.json`.
+   - Artifact: `phase1_gate1_robots_evidence.md` + `gate1_robots_evidence.html`.
+
+2. **Phase 2 — Local Public Material Library, Workbooks/Builders & `00`/`01` Schema Overhaul (Approved at Gate 2):**
+   - Built `data/researched/rawclic_materials_local.xlsx` (7 public tables: `PCBArchetypes`, `PCBElectronics`, `SensorMapping`, `PermanentMagnets`, `CableTypes`, `AlloySpecs`, `SemiconductorUpstream`; zero iCloud / zero NDA).
+   - Updated `src/params_schema.py` (`00`), `01_schemas.py`, `element_recipes.xlsx` (`LFP modern`, `NCMA`, `NMC 622`, `17-4PH Nb`, `EN-GJS-500`, `4340`, `1010`), `humanoid_register.xlsx` (mass reconciliation + commercial/prototype tiers + `fleet_prior_weight`), and all 6 `data/researched/*/parts_taken_apart.xlsx` (fixed AGX Orin/Thor TTP carrier double-count; 327 robots/versions, 0 faults).
+   - Verified **444 / 444** Phase 2 unit tests passing, **53 / 53** `01_schemas.py` figures passing `FigureTests v0.8.0` with **0 faults**, and **0 NDA hits**.
+   - Artifact: `phase2_gate2_workbooks_summary.md`.
+
+3. **Phase 3 — Monte Carlo Engine, Material Models, `02_composition.py` & `03_comparison.py` (Gate 3 Presented):**
+   - **`src/mc_engine.py`** + `tests/test_mc_engine.py` (**12 / 12 PASS**): SHA-256 `SeedSequence` hierarchy, `skewed_triangular_draw` (`log_triangular` for $\ge 10\times$ ratios), van der Waerden Iman–Conover rank coupling, `Dirichlet` fleet weights, coherent positive-frame simplex, Weibull/coupled survival, median-centered AR(1) growth shocks, symmetric CLR logistic-normal simplex, vectorized Spearman $\rho$ & PRCC.
+   - **`src/material_models.py`** + `tests/test_material_models.py` (**4 / 4 PASS**): 38 harmonized elements (`ELEMENTS_38`), underscore-free `DISPLAY_ELEMENT_LABELS` (`B3`), native Bulk-vs-GBD sintered NdFeB across 47 grades (`Tri(30%, 60%, 85%)` GBD, `50–70%` HREE savings, `78/22 PrNd`, `1.5–5.5%` Co; zero subprocess `B6`), Tier-aware `PCBArchetypes` + `PCBElectronics` ($\rho = +0.75$ coupling, native decoupled `Ta` `B5`, explicit E51 Al & E38 Ba/Ti deduplication on `PE_HVS`), native `SensorMapping`, `CableTypes`, separate D3 `SemiconductorUpstream` (`Si_11N`, `Ga`, `In`), chunked BLAS GEMM `write_fleet_outputs()` & `write_sensitivity_summary()`.
+   - **`02_composition.py` & `03_comparison.py`:** Wired `mc_engine` & `material_models`; `B7` template actuator scaling (`Stated electric joints`), `B8` coherent positive-frame simplex ($\ge 5\%$ frame, $\ge 10\%$ joint structure, $\ge 8\%$ weighed pack housing → **0.0 % negative remainders across all 6 types**), `B9` cell-can separation (`LFP modern` active `Ni = Mn = Co = 0`, exact anode `C_graphite` & electrolyte `P`), `B10` per-recipe `Wh/kg`, `R3` discrete EM holding-brake mixture (`1010` steel + Cu coil), `R4` strategic alloy unlocking (`Mg`, `Zn`, `Si_met`, `V`, `Cr`, `Mo`, `Ni`, `Mn`, `Nb`), Paul Tol colour-blind-safe alloy palette (`min_normal = 21.7`, `min_cvd = 11.8` across all 90 co-occurring pairs), memory-optimized float32 disk-backed memmaps (**200k Type-3 projection = 7.13 GB < 8.59 GB budget**).
+   - **Full Sandbox `N = 500` Verification (`02` → `03` at 300 dpi):** **821 / 821 figures passed `FigureTests v0.8.0` with 0 faults** (`500` in `02`, `321` in `03`), peak process RAM `0.47–0.49 GB`, repo `data/` & `figures/` untouched.
+   - **Unit tests & zero-NDA:** `test_mc_engine` (12/12), `test_material_models` (4/4), `test_composition` (44/44), `test_comparison.TestComparison` (16/16), `test_parts_taken_apart` (142/142 fast + new `TestPhase3Overhaul`) — **100 % PASS**; word-bounded zero-NDA scan = **0 hits**.
+   - **Saved Snapshot & Gate 3 Artifacts (conversation `88aafd2b-34ed-424b-a44e-642921c8543b`):**
+     - `scratch/phase_snapshots/phase3_500_snapshot.json` (single-robot + fleet-average medians & 95 % CIs for all 6 types, 38 elements, D3 upstream, PRCC, and Phase 0 → Phase 3 deltas).
+     - `phase3_gate3_composition_comparison.md` + `gate3_robots_composition.html` + 3 staged 300-dpi PNGs (`gate3_type2_elements_1.png`, `gate3_comparison_nickel.png`, `gate3_comparison_zinc.png`).
+
+### Key Quantitative Highlights (Type 2 Full-Scale AI, Phase 0 → Phase 3 Single Med | Fleet Med)
+- `Al`: `31.42 → 29.58 kg` (−5.8 %) | Fleet `40.85 kg`; `Cu` recycled: `2.88 → 3.20 kg` (+11.1 %, inflow `3.86 kg`) | Fleet `3.29 kg` (matches CRU `4–8 kg Cu`).
+- `NdFeB`: `1.38 kg` (Type 3 `1.55 kg`, Type 5 `1.80 kg` — bottom-up teardown below FAI's `2–4.5 kg`). Bulk-vs-GBD NdFeB cuts `Dy` **`−55.8 %`** (`75.9 → 33.5 g`) while `Tb` rises `2.7 → 11.5 g` (net HREE `Dy + Tb` **−43 %**); `Pr/(Nd+Pr) = 22.1 %` natural didymium.
+- `Au / Ag / Pd / Sn / Ga`: `68→422 mg`, `0.60→1.56 g`, `27→75 mg`, `5.1→38.1 g`, `0.73→3.33 g` (modern Tier-aware HDI/2 oz PCBs + NdFeB Ga); `Ta`: `176→299 mg` (native per-tier, `PE_HVS = 0` fixing `B5`); `In`: `26→10 mg`.
+- New `R4` elements: `C_graphite 956 g` (Fleet `1.07 kg`), `P 17.9 g`, `Mg 530 g` (Al 6061/7075), `Zn 1.08 kg`, `Si_met 803 g`, `Cr 138 g`, `Mo 10.1 g`, `Ba 26.1 g`, `Br 19.3 g`, `Sb 3.21 g`, `Si_11N 4.16 g` BOM (**`41.2 g` D3 upstream** in separate `upstream.npy`).
+- Fleet Dirichlet `R1`: Type 1–6 active counts `30 / 96 / 163 / 122 (2 excl.) / 10 / 12`, $N_{\text{eff}}$ median `8.2 / 10.4 / 11.0 / 10.7 / 4.6 / 3.3`, pack `0.41 / 1.34 / 1.38 / 0.98 / 1.36 / 1.16 kWh`.
+
+### Exact Resume Checklist for Next Session — Gate 3 Sign-Off & Phase 4
+1. **Confirm Gate 3 approval** (`phase3_gate3_composition_comparison.md`) and ask Matthias whether his `RAWCLICDataCenters` 200k `03` (and subsequent `04`–`08`) run finished.
+2. **Execute Phase 4 (`04_stock_and_flow.py`, `tools/copy_data_center_draws.py`, `05_combined_stock_and_flow.py`):**
+   - **Option 1 dating (`R8`):** `2024 Q1–2039 Q4` (`1 Jan 2024 = 8.62 M`), stocks `1 Jan 2025–2040`, flows `"for 2025..2040"`, remove `SHIFT = 1`, verify `h100e_stock` parity against AI 2040 article.
+   - **Hierarchical Fleet Consumption (`R1`):** Consume `02`'s `fleet_taken_apart.npy`, `fleet_pack_kwh.npy`, `fleet_chemistry_share.npy`, `fleet_upstream.npy` (mapped by name via `fleet_elements.txt`!).
+   - **Packs, Duty Cycles & Trajectories (`R5`):** Little's Law active swap `(1 + t_charge / T_run) × buffer`, coupled `T_run = E_pack(02) / P_avg(type)`, type-specific MC duty cycles, stochastic `2025→2040` Wh/kg & chemistry shift & lightweighting.
+   - **Lifetimes, EoL & Reserves (`R6`):** Smooth Weibull survival + coupled parent-robot retirement (`S_part × S_robot`), NMC/LFP cycle life to 80 % SOH, Nabtesco/CSG ISO-281 joint life, `E46.1` `collected` flows, `resource_limits.csv`, local `data/raw/` USGS `MCS2026` pinned `'2025'` year (`Mg`/`Ti` kept, `Si_metal`/`Si_ferrosilicon` aliases, `In` dedup).
+   - **Fleet Growth, Coupling & Figures (`R7`, `R8`, `R9`):** AR(1) `Q_robot` + positive DC–Robot macro coupling (`ρ ~ Tri(0.3, 0.6, 0.85)`), `symmetric_logistic_normal_simplex` (6 types), strict regex `copy_data_center_draws.py` (zero NDA, `inside_fence`, `total_with_campus`, `upstream_primary`, `collected`, `h100e_stock`), 3-layer Stage `05` auto-sync, paginated printed A4 landscape KDE figures (`≥ 9.0 pt`, `0` `FigureTests v0.8.0` faults), `test_memory.py` `< 8.6 GB` @ 200k.
+   - Run sandbox `N = 500` `04` → `05` with `FigureTests v0.8.0`, save `phase4_500_snapshot.json`, update unit tests (`test_stock_and_flow.py`, `test_combined_stock_and_flow.py`, `test_memory.py`), present **Gate 4**.
+3. **Execute Phase 5 (after Gate 4 approval):** Full `unittest` + `tests/test_all_figures.py` (`0` faults across `01`–`05`), `S15/S16/S22` SI fixes, `OVERHAUL_IMPACT_REPORT.md` + A4 `.pdf`, sync `PAPER_APPENDIX.md` Parts B–C (once DC run complete), final zero-NDA audit, rebuild joint `PAPER_APPENDIX_Parts_A_B_C.pdf` → **Gate 5** final handoff.
+
+---
+
+## 2026-12-10: Full Part 2 Audit Complete, Decisions `R1`–`R9` Locked (All Option A) & 5-Phase Plan Ready — Start Phase 1 Next
+
+**His words (2026-12-10):**
+- *"Can you also perform the same in depth analysis of the humanoid robots check everything and also consider the new data obtained by Claude"*
+- *"Yes I would like to go through R1 to R9"* → **`R1` through `R9`: all confirmed `"Yes Option A"`** (step-by-step with interactive visual figures).
+- *"Rebuild will be done, after also the humanoid robots are done"* (referring to `PAPER_APPENDIX_Parts_A_B_C.pdf`).
+- *"Ok we have to stop now, write handover, so that we can start tomorrow!!"*
+
+### Current Status Across Both Projects
+- **Part 1 (`RAWCLICDataCenters`, private repo):** **100% COMPLETE, VERIFIED, COMMITTED & PUSHED (`4eb0c05` on `origin/master`)** — `559 / 559` pytest passed (0 warnings), `0 / 222` `FigureTests v0.8.0` faults, strict one-row `00 → 08` execution (8.1× faster Scenario C parity solver), non-quarantined `OVERHAUL_IMPACT_REPORT.md` + 19-page A4 `OVERHAUL_IMPACT_REPORT.pdf`, Part A of `PAPER_APPENDIX.md` synced. Production `data/` & `figures/` (`02`–`08`) left untouched for Matthias's `200,000`-draw production run.
+- **Part 2 (`RAWCLICHumanoidRobots`, PUBLIC `main` repo):** **Read-only audit, `R1`–`R9` decisions, and 5-phase implementation plan COMPLETE.** **ZERO code, workbook, or production `data/`/`figures/` files have been modified** (only this handover section was added). Ready to begin **Phase 1 (Read-Only PDF Verification Gate, `RAWCLICMaterials` Extraction, Register Reconciliation & Phase-0 Sandbox Snapshot)** tomorrow.
+
+### Key Artifacts & Cached Reference Files (Conversation `88aafd2b-34ed-424b-a44e-642921c8543b`)
+Located under `/Users/rm/.gemini/antigravity/brain/88aafd2b-34ed-424b-a44e-642921c8543b/`:
+- **`humanoid_robots_review_2026-12-10.md`** — complete read-only technical, statistical, physical, material-database (`RAWCLICMaterials` all 6 Dec 2026 workbooks + Claude's `research_2026-12-09_robot_parts.md`), AI 2040 Plan A, SI Parts B–C, and cross-repo coupling audit (bugs `B1`–`B10`, statistical flaws `S1`–`S6`, physical contradictions `P1`–`P6`, supplement gaps `A1`–`A5`).
+- **`implementation_plan_humanoid_robots.md`** — complete gated 5-phase implementation plan incorporating all locked `R1`–`R9` decisions.
+- **`r1_cloning_and_weighting.html`** through **`r9_figures_and_si.html`** — all 9 interactive visual decision figures reviewed with Matthias.
+- **`scratch/rawclic_materials_dump.json`** (4.32 MB) — cached read-only JSON dump of all 8 workbooks from `/Users/rm/Documents/GitHub/RAWCLICMaterials/` (accessible inside sandbox without needing `BypassSandbox`).
+
+### All 9 Locked Design Decisions (`R1`–`R9`, Confirmed 2026-12-10)
+
+| ID | Topic | Locked Choice (All **Option A**) |
+|---|---|---|
+| **R1** | Single-robot cloning (`02 → 04`) & prototype weighting | Two-level hierarchical model: keep single-robot distributions in `02`/`03`, export correlated global-epistemic **Dirichlet fleet-average** arrays (`oligopolistic` concentration + commercial/prototype prior weighting) for `04`; reconcile 114 register-vs-parts mass mismatches; enforce `≥ 15 kg` floor, downweight/flag `> 200 kg` wheeled kiosks, exclude tethered lab rigs (`IHMC Nadia`) & retired `Atlas HD` from 2025–2040 fleet averages. |
+| **R2** | `RAWCLICMaterials` (Dec 2026) & MC bias-correction | Adopt all 6 workbooks locally into `data/researched/` (`PCBElectronics`, `PermanentMagnets`, `Al/Mg/Fe/CuAlloys`). PCBs: Tier-aware mixtures (`automotiveECU`, `laptopMotherboard`/`ADASDomain`, `DCDC`/`VFD`, `PCBWithSensors`), archetype areal mass (`0.35–0.55`, `0.50–0.80`, `0.90–1.50 g/cm²`) + Iman–Conover ($\rho = +0.75$) + explicit `E51` cap & `E38` `BaTiO₃` deduplication; decouple robot `Ta` from `RAWCLICDataCenters` (`B5`). Magnets: native `H/SH/UH/EH` Bulk-vs-GBD (`Tri(30%, 60%, 85%)` GBD, `78/22 PrNd`, `1.5–5.5% Co`), removing traction-motor subprocess & `seed + 7919` (`B6`). Certified `Fe/Al/Mg` alloys (fixing `17-4PH` `Nb 0.15–0.45%`) & `CuAlloys` robot/servo/48V cables. |
+| **R3** | Claude's Dec 9 research & template `j.count = 12` fix | Flagship batteries (`Figure 03` `2.3 kWh` + steel/Al pack housing, `Optimus` `2.3 kWh`, `Atlas` `1.3 kWh` `70×21700`), lifted default `Wh/kg` for modern full-scale bipedal humanoids, chemistry MC mix (`High-Ni NMC/NCMA`, `Mid-Ni NMC 622`, modern `160–185 Wh/kg` `LFP` fixing `Walker S2` + NMC electrolyte `11–14%` & `1–3C` foil/tab bias); 3 actuator architectures (Planetary QDD, Strain-Wave Harmonic `CSG-2A-LW`/`EN-GJS-500`/`4340`/`10#`, Linear Roller-Screw `Optimus 14`/`NSK`), discrete braked-joint mixture (`Huayan` `1.8–2.6×`), dexterous hands (`2×6` coreless/slotless + tendons), template `j.count` / small-driver / encoder / coherent-frame simplex fixes (`B7`, `B8`, zero negative frames/structures), `231 g` AGX TTP, `265 g` 3D LiDAR, `133 g` depth cam max, `120 g` 6-axis F/T, `Mg/CF` frames; **Phase-1 PDF Verification Gate** before workbook entry. |
+| **R4** | Element scope harmonization (`22 → 38` + D3 upstream) | Full **38-element** inventory (`31` shared with DC + `5` DC-only + `Mg` + `V`: unlocking `C_graphite, P, Cr, Mo, Zn, Si_met, Si_11N, Ba, Sb, Br`, `Mg` in Al 6061/7075, `V` in Ti-6Al-4V) + separate **D3 Upstream layer** (`Si_11N 10×`, `Ga 6.5–7.9×`, `In 6.5×`) + cell-can steel separation (`B9`, LFP active `Ni = Mn = 0`) + underscore-free `ELEMENT_NAMES` (`B3`). |
+| **R5** | Pack sizing, duty cycles & `2025 → 2040` trajectories | Little's Law active continuous-swap `(1 + t_charge / T_run) × buffer` + exact daily cycle rate + type-specific MC duty cycles (`T1..T6`) + stochastic `2025 → 2040` battery Wh/kg (`250 → Tri(320, 420, 550) Wh/kg`) & chemistry shift + stochastic lightweighting (`Tri(0.25, 0.50, 0.80)` of `-24% to -39%`). |
+| **R6** | Lifetimes, coupled retirement, EoL collection & `1zzq` | Smooth **Weibull survival** + coupled parent-robot retirement (`S_eff = S_part × S_robot`) + chemistry-specific NMC/LFP cycle life (`400/800/1500` vs `1500/3000/5000` to `80% SOH`) + `E46.1` EoL `collected` flows (`20/70/95%` B2B, `12/39/65%` dispersed) + `resource_limits.csv` (gross & net cumulative primary vs. USGS reserves) + all 3 `1zzq` replacements (Nabtesco/CSG ISO-281 partial-load `6k/12k/22k h`, primary `80% SOH` datasheets, coupled `T_run = E_pack(02) / P_avg(type)`). |
+| **R7** | Fleet growth, share dynamics & statistical hygiene | AR(1) `Q_robot` growth uncertainty + positive DC–Robot macro coupling in `05` (`ρ_macro ~ Tri(0.3, 0.6, 0.85)`) + symmetric logistic-normal AR(1) type-share simplex (zero sign-flip, zero `-0.25` singularity) + `SeedSequence` RNG hierarchy (fixing `[seed, 4]` & `seed + 7919`) + `skewed_triangular_draw` (`log_triangular` `≥10×`) + decoupled `from_stated_joint` + `sensitivity_summary.csv` (Spearman $\rho$ & PRCC in `02` & `04`). |
+| **R8** | Option 1 dating, `copy` tool & Stage `05` scope | Option 1 in `04`/`05` (`2024 Q1–2039 Q4`, `1 Jan 2024` start `8.62 M`, stocks `1 Jan 2025–2040`, flows `"for 2025..2040"`, remove `SHIFT = 1`, `h100e_stock` parity check) + local `data/raw/` refs (`ElementReference` + `MCS2026`, pinned `'2025'` year fixing `Mg`/`Ti` deletion, `Si_metal`/`Si_ferrosilicon` aliases, `In` dedup) + strict regex `copy_data_center_draws.py` (`inside_fence`, `total_with_campus`, `upstream_primary`, `collected`, `h100e_stock`, 64 KB seek, zero NDA) + 3-layer Stage `05` (`Total-with-Campus + Robots` headline + `Inside-the-Fence + Robots` + separate `D3 Upstream` + combined `collected` + hoist 3× loop + `test_memory.py` coverage). |
+| **R9** | Printed A4 SI figures, SI Parts B–C & impact report | Paginated printed A4 landscape KDE figures (`11.69 × 8.27 in`, `12` panels/page, footnotes `≥ 9.0 pt`, `0` `FigureTests v0.8.0` faults, SI `\u00a0%`, `'mg'` `mass_label`) + `S15/S16/S22` artwork fixes + strict **one-row `00 → 05`** auto-sync + phase-by-phase `OVERHAUL_IMPACT_REPORT.md` + A4 `.pdf` + full `PAPER_APPENDIX.md` Parts B–C sync + zero-NDA scan + final joint `PAPER_APPENDIX_Parts_A_B_C.pdf` rebuild. |
+
+### Exact Resume Checklist for Tomorrow — Start Phase 1 (Read-Only)
+1. **Confirm Phase 1 go-ahead** (still strictly read-only until Gate 1 sign-off!).
+2. **Primary PDF Verification Gate (`research_2026-12-09_robot_parts.md §4`):** Visually verify Huabao Securities (`S2`) Tables 3 & 5 directly in the PDF + check/parse the 4 Tier-1 PDFs (`NVIDIA AGX Orin DS-10662-001 v1.5`, `Harmonic Drive CSG_LW`, `TQ RoboDrive ILM`, `Kunwei HRS`).
+3. **Verify 3 `1zzq` replacements:** Primary Nabtesco/Harmonic Drive L10 + ISO 281 partial-load duty factor, primary NMC/NCMA & `160–185 Wh/kg` LFP `80% SOH` cycle-life datasheets, and type-specific humanoid operating power `P_avg(type)` for `T_run = E_pack / P_avg`.
+4. **Extract `RAWCLICMaterials` robot tables & reconcile 114 mass mismatches:** Pull exact Low–High specs from `scratch/rawclic_materials_dump.json` + classify commercial vs. prototype vs. excluded tethered/retired rigs (`Nadia`, `Atlas HD`).
+5. **Record Phase-0 untouched sandbox baseline (`N = 500` paired draws)** across `02`–`05` into `<scratch>/phase_snapshots/phase0_baseline.json` for exact phase-by-phase deltas in `OVERHAUL_IMPACT_REPORT.md/.pdf`.
+6. **Present Gate 1 report + interactive summary** for Matthias's sign-off before Phase 2 workbook/schema edits.
+
+### Standing Guardrails (Do Not Violate)
+- **Public repo / Zero-NDA rule:** `RAWCLICHumanoidRobots` is PUBLIC (`main`); zero NDA vendor rows or NDA notes from `RAWCLICDataCenters` may ever enter this repository (only aggregated element draws via `copy_data_center_draws.py` and public USGS/JRC/DOE references).
+- **Never overwrite production `data/` or `figures/`**; never run `200,000`-draw production MC runs (Matthias runs those).
+- **Never modify `/Users/rm/Documents/GitHub/RAWCLICMaterials/`** (read-only).
+- **Never rebuild `PAPER_APPENDIX_Parts_A_B_C.pdf`** until BOTH DataCenters and HumanoidRobots are verified complete.
+- **Never `git commit` or `git push`** without Matthias's explicit instruction.
+- **Environment:** `/Users/rm/Documents/GitHub/RAWCLICHumanoidRobots/.venv/bin/python` (Python 3.14.4, `figure-tests 0.8.0`, no conda); always pass `MPLCONFIGDIR=/tmp/mpl-cache` for matplotlib commands.
+
+---
 
 ## 2026-12-08: one discussion for both projects; the handover of the day is in RAWCLICDataCenters
 

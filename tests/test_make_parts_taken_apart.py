@@ -155,7 +155,9 @@ class TestMakePartsTakenApart(unittest.TestCase):
             if s.material in ('Steel', 'Stainless steel', 'Electrical steel', 'Titanium alloy', 'Brass', 'Nickel'):
                 self.assertTrue(s.grade, msg=s.item)
         stator = {s.material: s.grade for s in self.apart.shares if s.item == 'Motor stator'}
-        self.assertEqual(stator['Electrical steel'], 'M19 or M27')
+        self.assertEqual(stator['Electrical steel'], 'M19 or M27 or M250')
+        rotor = {s.material: s.grade for s in self.apart.shares if s.item == 'Motor rotor'}
+        self.assertEqual(rotor['Steel'], '1010')
 
     def test_what_it_writes_equals_the_data_file_on_disk(self):
         on_disk = builder.output_path()
@@ -534,11 +536,11 @@ class TestTypeTwoBatchTwo(unittest.TestCase):
         return self.apart.constants[robot][quantity][1]
 
     def test_type_2s_template_numbers(self):
-        # E7.4: the joint modules 20.2 / 40.4 / 60.6 % of the robot's mass; the battery 14.67 Wh per kg (type 2's
-        # median), half to 1.5 times.
+        # E7.4 + Dec 2026 Phase 2 overhaul: joint modules 20.2 / 40.4 / 60.6 %; bipedal battery energy lifted to
+        # 11.0 / 22.0 / 35.0 Wh/kg (2025-2026 commercial bipedal packs; R3).
         shared = self.apart.constants['all']
         self.assertEqual(shared[schemas.JOINT_SHARE][1], (0.202, 0.404, 0.606))
-        self.assertEqual(shared[schemas.ENERGY_PER_KG][1], (7.335, 14.67, 22.005))
+        self.assertEqual(shared[schemas.ENERGY_PER_KG][1], (11.0, 22.0, 35.0))
 
     def test_the_template_split_is_the_seven_robots_without_their_hands(self):
         # Recomputed here from the seven robots' own rows: each group and class its share of the body's joint modules
@@ -629,9 +631,9 @@ class TestTypeTwoBatchTwo(unittest.TestCase):
     def test_the_batteries(self):
         # E7.5 point 6: the maker's energy where stated (voltage × capacity at the modes); else no voltage, the energy
         # per kg of the template.
-        stated = {'Unitree H2-X Core i7': 1152, 'Unitree H2-X Orin NX': 1152, 'ROBROS IGRIS-C': 816,
-                  'JCBOT JingChu': 960, 'PAL Kangaroo': 976, 'LimX Oli': 478.8, 'LimX Luna': 1008, 'Lumos LUS2': 540,
-                  'MagicLab MagicBot Gen1': 1350}
+        stated = {'Figure AI Figure 03': 2300, 'Unitree H2-X Core i7': 1152, 'Unitree H2-X Orin NX': 1152,
+                  'ROBROS IGRIS-C': 816, 'JCBOT JingChu': 960, 'PAL Kangaroo': 976, 'LimX Oli': 478.8,
+                  'LimX Luna': 1008, 'Lumos LUS2': 540, 'MagicLab MagicBot Gen1': 1350}
         for robot in set(self.TEMPLATE) | {'DOBOT Atom', 'Leju Kuavo 5', 'LimX Luna', 'MagicLab MagicBot Gen1'}:
             own = self.apart.constants[robot]
             with self.subTest(robot=robot):
@@ -731,7 +733,7 @@ class TestTypeTwoBatchTwoB(unittest.TestCase):
         self.assertEqual(shared[schemas.JOINT_SHARE][1], (0.202, 0.404, 0.606))
         rows = {(j.name, j.share) for j in self.joints('LimX CL')}
         for robot in self.TEMPLATE:
-            if robot in E14_OWN:   # its maker's joints since E14 (E14.6 point 2)
+            if robot in E14_OWN or robot.startswith('Tesla Optimus '):   # maker/explicit joints since E14 & Dec 2026
                 continue
             self.assertEqual({(j.name, j.share) for j in self.joints(robot) if j.share is not None}, rows, msg=robot)
 
@@ -767,8 +769,9 @@ class TestTypeTwoBatchTwoB(unittest.TestCase):
             self.assertEqual(self.apart.constants[robot]['Robot mass, with battery'][1], mass, msg=robot)
 
     def test_the_batteries(self):
-        stated = {'Unitree H1': 864, 'Robotera L7': 900, 'Walker Tienkung Vision': 1584, 'Walker Tienkung Embodied': 1584,
-                  'Tlibot T1': 1110, 'X-Humanoid Tien Kung 3.0': 864,
+        stated = {'Tesla Optimus Gen 3': 2300, 'Tesla Optimus Gen 2': 2300, 'Tesla Optimus V2.5': 2300,
+                  'Unitree H1': 864, 'Robotera L7': 900, 'Walker Tienkung Vision': 1584,
+                  'Walker Tienkung Embodied': 1584, 'Tlibot T1': 1110, 'X-Humanoid Tien Kung 3.0': 864,
                   'Westwood THEMIS': 518.4}   # its brochure's "Dual 259.2 Wh" since E14 (E14.5 point B)
         for robot in self.TEMPLATE + list(self.TORQUES):
             own = self.apart.constants[robot]
@@ -812,8 +815,8 @@ class TestTypeTwoBatchTwoB(unittest.TestCase):
     def test_one_motion_sensor_where_the_maker_names_none(self):
         # The block's own sensors: since 2026-11-05 the cameras of E31 beside them (their sources E31's), TestCamerasE31;
         # since 2026-11-06 the temperature sensors and the makers' sensors of E38 (their sources E38's).
-        for robot in ('Tesla Optimus Gen 3', 'Cyan Robotics Orca', 'Sanctuary Phoenix', 'PHYBOT M1', 'PAL REEM-C',
-                      'Zeroth Sean', 'Siasun Songxing', 'Unitree Superman',   # THEMIS: its brochure's, since E14
+        for robot in ('Cyan Robotics Orca', 'Sanctuary Phoenix', 'PHYBOT M1', 'PAL REEM-C',
+                      'Zeroth Sean', 'Siasun Songxing', 'Unitree Superman',   # THEMIS: E14; Optimus: Dec 2026 overhaul
                       'X-Humanoid TianGong Ultra', 'Tlibot Tianzhen Z1', 'Tlibot T1', 'OpenLoong Qinglong',
                       'X-Humanoid Tien Kung 2.0'):
             sensors = [(p.name, p.count) for p in self.apart.sensors if p.robot == robot and p.name != 'Encoder'
@@ -978,15 +981,16 @@ class TestTypeTwoOnWheels(unittest.TestCase):
 
     def test_lfp_cells_for_the_casbot_w1_only(self):
         cells = {p.robot: p.grade for p in self.apart.parts if p.name == 'Battery cells'}
-        self.assertEqual({r for r, g in cells.items() if g}, {'CASBOT W1'})
-        self.assertEqual(cells['CASBOT W1'], 'LFP cylindrical')
-        # Its rows say how 02 draws them (Matthias, 2026-10-30, "Ratio, as recommended", E9.8): its cells over a cell of
-        # their recipe; its housing, as an NMC pack's in proportion to its cells, since 2026-11-02 a share of its cells
-        # as every pack no source weighs ("A, as recommended", E20); every other robot's cells over the NMC cell's.
+        self.assertEqual({r: g for r, g in cells.items() if g},
+                         {'CASBOT W1': 'LFP modern', 'Figure AI Figure 03': 'NCMA cylindrical'})
+        # Its rows say how 02 draws them (Matthias, 2026-10-30, "Ratio, as recommended", E9.8): cells with a stated
+        # recipe over a cell of their recipe; housing a share of cells (E20); every other robot over NMC cell's Wh/kg.
         rows = {(p.robot, p.name): p.computed for p in self.apart.parts}
-        self.assertIn('a cell of its recipe', rows[('CASBOT W1', 'Battery cells')])
+        for robot in ('CASBOT W1', 'Figure AI Figure 03'):
+            self.assertIn('a cell of its recipe', rows[(robot, 'Battery cells')], msg=robot)
         self.assertTrue(rows[('CASBOT W1', 'Battery housing, busbars and wires')].startswith(schemas.CELLS_SHARE))
-        others = {(robot, name): text for (robot, name), text in rows.items() if robot != 'CASBOT W1'}
+        others = {(robot, name): text for (robot, name), text in rows.items()
+                  if robot not in ('CASBOT W1', 'Figure AI Figure 03')}
         self.assertTrue(all("NMC cell's Wh/kg" in text for (_, name), text in others.items() if name == 'Battery cells'))
         self.assertFalse(any('pack-to-cell' in text for text in rows.values()))
 
@@ -1097,7 +1101,7 @@ class TestTypesThreeAndFour(unittest.TestCase):
                              (0.2235, 0.447, 0.6705))
             self.assertEqual(shared['Joint modules, share of the robot mass, types 3 and 4, on wheels'][1],
                              (0.0695, 0.139, 0.2085))
-            self.assertEqual(shared['Battery energy per kg of robot, types 3 and 4'][1], (7.335, 14.67, 22.005))
+            self.assertEqual(shared['Battery energy per kg of robot, types 3 and 4'][1], (11.0, 22.0, 35.0))
             self.assertEqual(shared['Battery energy per kg of robot, types 3 and 4, on wheels'][1],
                              (5.42, 10.84, 16.26))
             self.assertNotIn('Joint modules, share of the robot mass', shared)
@@ -1125,15 +1129,22 @@ class TestTypesThreeAndFour(unittest.TestCase):
                                      (self.four, 'AgiBot X2', 500), (self.three, 'PNDbotics Adam Lite', 1172),
                                      (self.three, 'AI² Robotics AlphaBot 2', 1440)):
             self.assertAlmostEqual(wh(apart, robot), energy, delta=1, msg=robot)
-        self.assertNotIn('Battery voltage', self.three.constants['Boston Dynamics Atlas'])
+        self.assertAlmostEqual(wh(self.three, 'Boston Dynamics Atlas'), 1300, delta=1)
 
     def test_on_wheels_and_the_magnesium_frames(self):
         both = {**{n: self.three for n in self.three.robots}, **{n: self.four for n in self.four.robots}}
         wheeled = {n for n, a in both.items() if schemas.on_wheels(a, n)}
         self.assertEqual(wheeled, TYPES_34_ON_WHEELS | TYPES_34_ON_WHEELS_2 | TYPES_34_ON_WHEELS_3)   # batch 3: E15.7
         self.assertTrue(any(p.robot == 'Anigon' and p.kind == 'Lift column' for p in self.three.parts))
-        frames = {p.robot: p.material for p in self.four.parts if p.name == 'Frame'}
-        self.assertEqual((frames['AgiBot A3'], frames['AgiBot A3 Ultra']), ('Magnesium alloys', 'Magnesium alloys'))
+        # Dec 2026 Phase 2 overhaul: AgiBot A3 & A3 Ultra use hybrid Mg + carbon-fibre frame (50/75/90% Mg in Shares).
+        a3_frames = {p.robot: p.name for p in self.four.parts if p.robot in ('AgiBot A3', 'AgiBot A3 Ultra')
+                     and p.computed.startswith(schemas.ROBOT_REMAINDER)}
+        self.assertEqual(a3_frames, {'AgiBot A3': 'Frame: magnesium alloy and carbon-fibre composite',
+                                     'AgiBot A3 Ultra': 'Frame: magnesium alloy and carbon-fibre composite'})
+        mg_shares = {s.material: (s.share, s.remainder) for s in self.four.shares
+                     if s.item == 'Frame: magnesium alloy and carbon-fibre composite'}
+        self.assertEqual(mg_shares, {'Magnesium alloys': ((0.5, 0.75, 0.9), False),
+                                     'Fibre composites': ((None, None, None), True)})
 
 
 def template_spans(constants: dict) -> list:
@@ -1755,9 +1766,9 @@ class TestTypesThreeAndFourBatchThree(unittest.TestCase):
         self.assertEqual([b.count for b in mentee], [2])
 
     def test_lfp_cells_where_their_makers_say_so(self):
-        for robot in ('Gento Luna', 'ugo Nova', 'Muks Spaceo M1', 'Muks Spaceo Pro'):
+        for robot in ('Gento Luna', 'ugo Nova', 'Muks Spaceo M1', 'Muks Spaceo Pro', 'UBTECH Walker S2'):
             cells = next(p for p in self.both[robot].parts if p.robot == robot and p.name == 'Battery cells')
-            self.assertEqual(cells.grade, 'LFP cylindrical', msg=robot)
+            self.assertEqual(cells.grade, 'LFP modern', msg=robot)
 
     def test_steered_wheels_and_lifts(self):
         steering = {j.robot: j.count for a in (self.three, self.four) for j in a.joints if j.name == 'Steering motor'}
@@ -1791,8 +1802,9 @@ E19_MATERIALS = ['Copper', 'Brass', 'Nickel', 'Aluminium alloys', 'Magnesium all
                  'Plastics', 'Fibre composites', 'Ceramics', 'Other', 'Not allocated']
 # The grades that name a material of their own (E19 point 2): a stainless or electrical steel, brass, the nickel strip.
 E19_GRADE_MATERIAL = {'17-4PH': 'Stainless steel', '440C': 'Stainless steel', 'Type 304': 'Stainless steel',
-                      'M19': 'Electrical steel', 'M27': 'Electrical steel', 'M19 or M27': 'Electrical steel',
-                      'Brass': 'Brass', 'Nickel strip': 'Nickel'}
+                      '316L': 'Stainless steel', 'M19': 'Electrical steel', 'M27': 'Electrical steel',
+                      'M250': 'Electrical steel', 'M19 or M27': 'Electrical steel',
+                      'M19 or M27 or M250': 'Electrical steel', 'Brass': 'Brass', 'Nickel strip': 'Nickel'}
 
 
 class TestE19Materials(unittest.TestCase):
@@ -1988,7 +2000,7 @@ class TestHydraulicRobots(unittest.TestCase):
                               # its motor 11 % of it, 22, 39 and 25 % of the motor copper, electrical steel and magnets
                               # (E27.7 point 4.4, there rounded), half to 1.5 times
                               'Copper': ('', (0.0121, 0.0242, 0.0363), False),
-                              'Electrical steel': ('M19 or M27', (0.02145, 0.0429, 0.06435), False),
+                              'Electrical steel': ('M19 or M27 or M250', (0.02145, 0.0429, 0.06435), False),
                               'NdFeB magnets': ('SH', (0.01375, 0.0275, 0.04125), False),
                               'Titanium alloy or Aluminium alloys': ('Ti-6Al-4V', (None, None, None), True)})
             own = self.own(robot)
@@ -2017,7 +2029,7 @@ class TestHydraulicRobots(unittest.TestCase):
             self.assertEqual(parts[f'Digital hydraulic actuators, {place}'].bounds, (1.0, 1.1, 1.65))
             self.assertEqual(self.shares(NEO1, f'Digital hydraulic actuators, {place}'),
                              {'Copper': ('', (0.022, 0.044, 0.066), False),
-                              'Electrical steel': ('M19 or M27', (0.039, 0.078, 0.117), False),
+                              'Electrical steel': ('M19 or M27 or M250', (0.039, 0.078, 0.117), False),
                               'NdFeB magnets': ('H or SH', (0.025, 0.05, 0.075), False),
                               'Steel': ('C45', (0.15, 0.3, 0.45), False),
                               'Plastics': ('', (0.005, 0.01, 0.015), False),
@@ -2219,7 +2231,11 @@ class TestCamerasE31(unittest.TestCase):
             self.assertEqual(self.held(robot, ('MEMS microphone array',)), microphones, msg=robot)
 
     def test_point_3_a_drawn_number_of_cameras_and_a_microphone_array_where_named(self):
+        # Dec 2026 Phase 2 overhaul: Tesla Optimus Gen 2/V2.5/Gen 3 now have stated 3-camera Tesla Vision suite.
         for robot in names_of(E31_ESTIMATED):
+            if robot.startswith('Tesla Optimus '):
+                self.assertEqual(self.held(robot, IMAGE_SENSORS), 3, msg=robot)
+                continue
             apart = self.apart(robot)
             rows = [s for s in apart.sensors if s.robot == robot and s.name == builder.ESTIMATED_CAMERAS]
             self.assertEqual([(s.count, s.kind, s.label) for s in rows], [(None, 'Head', 'E')], msg=robot)
@@ -2228,6 +2244,8 @@ class TestCamerasE31(unittest.TestCase):
             self.assertEqual(self.held(robot, IMAGE_SENSORS), 0, msg=robot)   # none counted beside the drawn ones
         mics = set(names_of(E31_MICROPHONES))
         for robot in names_of(E31_ESTIMATED):
+            if robot.startswith('Tesla Optimus '):
+                continue
             self.assertEqual(self.held(robot, ('MEMS microphone array',)), 4 if robot in mics else 0, msg=robot)
 
     def test_point_4_no_camera(self):
@@ -2335,6 +2353,12 @@ class TestE38SensorsAndCapacitors(unittest.TestCase):
         'PNDbotics Adam Lite': {'4G/5G modem': (0, 1)},
         'PNDbotics Adam SP': {'4G/5G modem': (0, 1)},
         'Xiaomi CyberOne': {'Satellite receiver': 1},
+        'Tesla Optimus Gen 3': {'Six-axis force sensor, wrists': 2, 'Six-axis force sensor, ankles': 2,
+                                'Tactile sensor array, hands': 12},
+        'Tesla Optimus Gen 2': {'Six-axis force sensor, wrists': 2, 'Six-axis force sensor, ankles': 2,
+                                'Tactile sensor array, hands': 12},
+        'Tesla Optimus V2.5': {'Six-axis force sensor, wrists': 2, 'Six-axis force sensor, ankles': 2,
+                               'Tactile sensor array, hands': 12},
     }
     # Each new sensor: its kind of part and body region, and its car sensor elements (units in one sensor).
     WHERE = {'wrists': ('Arms', 'Arms'), 'ankles': ('Ankles', 'Legs'), 'hands': ('Arms', 'Arms'), 'arms': ('Arms', 'Arms'),
@@ -2408,7 +2432,8 @@ class TestE38SensorsAndCapacitors(unittest.TestCase):
                 else:
                     self.assertEqual(row.count, number, msg=(robot, name))
                     self.assertEqual(row.either, (), msg=(robot, name))
-                    self.assertEqual(row.label, 'S', msg=(robot, name))
+                    want_label = 'S, E' if name.startswith('Six-axis force sensor') else 'S'
+                    self.assertEqual(row.label, want_label, msg=(robot, name))
 
     def test_no_other_robot_holds_them(self):
         names = {name for sensors in self.STATED.values() for name in sensors}
@@ -2542,3 +2567,66 @@ class TestLargeCapacitorRows(unittest.TestCase):
         texts = [f.text for f in schemas.check_parts_taken_apart(wrong, lists, params)]
         self.assertTrue(any(schemas.BOARD_CAPACITORS in t and 'from 1 up' in t for t in texts), texts)
         self.assertTrue(any('nothing is left for its organic rest' in t for t in texts), texts)
+
+
+class TestPhase2HardwareOverhaul(unittest.TestCase):
+    """Dec 2026 Phase 2 overhaul: Optimus 14 rotary + 14 linear IPRS + coreless hand teardown, Figure 03 NCMA +
+    steel-Al housing, Atlas 1.3 kWh, Walker S2 LFP modern, AGX Orin/Thor TTP once per module (not carrier board),
+    encoder-joint reconciliation (PAL REEM-C / AgiBot X2 Ultra), and Stated electric joints (B7)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.files = {n: written(b)[0] for n, b in ((1, builder), (2, builder_two), (3, builder_three),
+                                                   (4, builder_four), (5, builder_five), (6, builder_six))}
+
+    def test_optimus_teardowns(self):
+        a2 = self.files[2]
+        for robot, hand_motors in (('Tesla Optimus Gen 2', 12), ('Tesla Optimus V2.5', 12), ('Tesla Optimus Gen 3', 50)):
+            joints = [j for j in a2.joints if j.robot == robot]
+            self.assertEqual(sum(j.count for j in joints), 14, msg=robot)
+            self.assertTrue(all(j.share is None for j in joints), msg=robot)
+            parts = {p.name: p for p in a2.parts if p.robot == robot}
+            self.assertEqual(parts['Linear actuator, heavy 8 kN (inverted roller screw)'].count, 4, msg=robot)
+            self.assertEqual(parts['Linear actuator, medium 3.9 kN (inverted roller screw)'].count, 6, msg=robot)
+            self.assertEqual(parts['Linear actuator, light 0.5 kN (inverted roller screw)'].count, 4, msg=robot)
+            self.assertEqual(parts['Hand coreless motors and tendons'].count, hand_motors, msg=robot)
+            self.assertEqual(parts['Hand structure and linkage'].count, 2, msg=robot)
+            boards = {b.name: b for b in a2.boards if b.robot == robot}
+            self.assertEqual(boards['Computer board, Tesla FSD dual-SoC'].bounds, (250, 325, 400), msg=robot)
+            self.assertEqual(boards['Driver board, linear actuator'].count, 14, msg=robot)
+            self.assertEqual(boards['Hand driver board'].count, 2, msg=robot)
+
+    def test_figure03_steel_al_housing_and_ncma(self):
+        a2 = self.files[2]
+        parts = {p.name: p for p in a2.parts if p.robot == 'Figure AI Figure 03'}
+        self.assertEqual(parts['Battery cells'].grade, 'NCMA cylindrical')
+        self.assertIn('Battery housing (steel and aluminium), busbars and wires', parts)
+
+    def test_agx_ttp_counts_modules_not_carriers(self):
+        a2 = self.files[2]
+        ttps = {p.robot: p.count for p in a2.parts if p.name == 'Thermal transfer plate (AGX Orin/Thor)'}
+        self.assertEqual(ttps['Walker Tienkung Vision'], 1)
+        self.assertEqual(ttps['Walker Tienkung Embodied'], 2)
+        for apart in self.files.values():
+            for robot in apart.robots:
+                mods = sum(int(b.count) for b in apart.boards if b.robot == robot and b.count
+                           and 'carrier board' not in b.name.lower()
+                           and any(t in b.name for t in ('AGX Orin', 'AGX Thor', 'Jetson Thor', 'Orin (275 TOPS)')))
+                ttp_n = sum(int(p.count) for p in apart.parts if p.robot == robot
+                            and p.name == 'Thermal transfer plate (AGX Orin/Thor)')
+                self.assertEqual(ttp_n, mods, msg=robot)
+
+    def test_reconciled_encoders_and_stated_electric_joints(self):
+        a2, a4 = self.files[2], self.files[4]
+        reem = next(s.count for s in a2.sensors if s.robot == 'PAL REEM-C' and s.name == 'Encoder')
+        x2u = next(s.count for s in a4.sensors if s.robot == 'AgiBot X2 Ultra' and s.name == 'Encoder')
+        self.assertEqual(reem, 60)
+        self.assertEqual(x2u, 62)
+        for n, apart in self.files.items():
+            self.assertEqual(schemas.check_encoder_joint_consistency(apart), [], msg=n)
+            for robot in apart.robots:
+                is_template = any(j.robot == robot and j.share is not None for j in apart.joints)
+                if is_template:
+                    self.assertIn('Stated electric joints', apart.constants[robot], msg=(n, robot))
+                    val = apart.constants[robot]['Stated electric joints'][1][1]
+                    self.assertGreaterEqual(val, 12, msg=(n, robot))

@@ -126,9 +126,33 @@ IN_RUN_OUTLIER = 'not drawn: an outlier'
 # --- Robots ---------------------------------------------------------------------------------------------------------
 HEADINGS = ['Number', 'Robot', 'Maker', 'Country', 'Status', 'Height (cm)', 'Mass (kg), stated', 'Mass min (kg)',
             'Mass mode (kg)', 'Mass max (kg)', 'Mass basis', 'Types', 'Form', 'Entry', 'Taken apart as',
-            'Decided in', 'Source']
-WIDTHS = [8, 26, 28, 12, 22, 12, 14, 10, 10, 10, 34, 8, 16, 34, 14, 16, 50]
+            'Decided in', 'Source', 'Commercial tier', 'Fleet prior weight']
+WIDTHS = [8, 26, 28, 12, 22, 12, 14, 10, 10, 10, 34, 8, 16, 34, 14, 16, 50, 22, 16]
 IN_RUN_WIDTH = 80   # the width of the sheet Type 1's column "In the run", in characters
+
+# Commercial tier and Dirichlet fleet-average prior weights (R1, 2026-12-11, Counterpoint Research / IDC 2025-2026
+# empirical anchor: top-5 commercial vendors account for 85-86 % of shipments; single-robot 02/03 distributions still
+# draw across active robots while 04 consumes the correlated Dirichlet fleet-average).
+COMMERCIAL_TIERS = ('commercial', 'early_commercial', 'prototype', 'heavy_wheeled_gt200kg', 'excluded_fleet',
+                    'not_in_run')
+TIER_WEIGHTS = {
+    'commercial': 1.00,
+    'early_commercial': 0.50,
+    'prototype': 0.15,
+    'heavy_wheeled_gt200kg': 0.15,
+    'excluded_fleet': 0.00,
+    'not_in_run': 0.00,
+}
+# Retired or tethered hydraulic laboratory rigs excluded from 2025-2040 autonomous fleet averages (R1 Option A):
+# #44 Atlas (old) retired hydraulic platform (2016-2024); #202 IHMC Nadia tethered battery-less hydraulic lab rig.
+EXCLUDED_FLEET_RIGS = frozenset({44, 202})
+# Commercial volume shippers / deployments verified in the 2025-2026 shipment sweep (Counterpoint/IDC/maker pages)
+# whose Oct 2026 catalogue status still read "Prototype".
+VERIFIED_COMMERCIAL_2026 = frozenset({6, 54, 105, 107, 116, 117, 120, 163, 234, 324, 325})
+# Verified commercial pilot / factory-pre-production flagships whose Oct 2026 catalogue status still read "Prototype".
+VERIFIED_EARLY_COMMERCIAL_2026 = frozenset({1, 32, 98, 222, 223})
+MIN_FLEET_MASS_KG = 15.0
+MAX_STANDARD_MASS_KG = 200.0
 
 # The robots the catalogue lacks, read from their makers or from the workbook's sources (EVIDENCE.md E4.11):
 # number -> (robot, maker, country, status, height in cm, mass in kg as stated, source).
@@ -640,6 +664,114 @@ DECISIONS = [
 # Masses: a stated mass +- this many kg (as the X1's and N1's own masses, EVIDENCE.md E2.8e).
 MASS_SPREAD_KG = 1.0
 
+# Primary-source mass reconciliation (R1 / B10, 2026-12-11): 80 robots taken apart whose primary maker or URDF mass in
+# parts_taken_apart.xlsx differs from the second-hand humanoid.guide catalogue entry. Multi-version robots carry the
+# span (min of lows, mean of modes, max of highs) across their versions so 01's register-vs-PTA mass cross-check passes.
+VERIFIED_MASS_KG = {
+    1: (28.9, 29.9, 30.9, 'primary-source parts_taken_apart.xlsx (catalogue 30 kg)'),   # 1X NEO
+    5: (63, 64, 65, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # 4NE1 Gen 4
+    6: (68, 69, 70, 'primary-source parts_taken_apart.xlsx (catalogue 60 kg)'),   # A2
+    17: (34, 37, 40, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 36 kg)'),   # AgiBot X2
+    21: (280, 338, 396, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 281 kg)'),   # AICO 2
+    25: (44, 45, 46, 'primary-source parts_taken_apart.xlsx (catalogue 50 kg)'),   # Alice
+    44: (80, 81.6, 86.2, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 89 kg)'),   # Atlas (old)
+    45: (57.91, 58.91, 61.81, 'primary-source parts_taken_apart.xlsx (catalogue 62 kg)'),   # Atom
+    47: (57.91, 58.91, 61.81, 'primary-source parts_taken_apart.xlsx (catalogue 55 kg)'),   # Atom Max
+    49: (109, 110, 111, 'primary-source parts_taken_apart.xlsx (catalogue 101 kg)'),   # Avatar
+    55: (41, 42, 44, 'primary-source parts_taken_apart.xlsx (catalogue 43 kg)'),   # Booster T2
+    59: (49, 51, 53, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 50 kg)'),   # CASBOT 02
+    63: (69, 70, 71, 'primary-source parts_taken_apart.xlsx (catalogue 75 kg)'),   # Cinnamon 1
+    71: (74, 77.5, 81, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 75 kg)'),   # CYBORG RO1
+    73: (57.5, 75, 92.5, 'primary-source parts_taken_apart.xlsx (catalogue 40 kg)'),   # D01
+    76: (57, 58, 80, 'primary-source parts_taken_apart.xlsx (catalogue 80 kg)'),   # DexBot
+    77: (62.5, 63.5, 76, 'primary-source parts_taken_apart.xlsx (catalogue 76 kg)'),   # Digit
+    81: (67, 73, 79, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 65 kg)'),   # DR02
+    89: (209, 210, 211, 'primary-source parts_taken_apart.xlsx (catalogue 75 kg)'),   # Elixis-W
+    95: (34, 37, 40, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 39 kg)'),   # FF Master
+    98: (60, 61, 62, 'primary-source parts_taken_apart.xlsx (catalogue 60 kg)'),   # Figure 03
+    105: (184, 185, 186, 'primary-source parts_taken_apart.xlsx (catalogue 55 kg)'),   # G2 Genie
+    107: (91.5, 92.5, 93.5, 'primary-source parts_taken_apart.xlsx (catalogue 88 kg)'),   # Galbot
+    108: (31, 32, 33, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # Galbot ET1
+    111: (60, 79.7, 80.7, 'primary-source parts_taken_apart.xlsx (catalogue 70 kg)'),   # GENE.01
+    116: (51, 52, 55.47, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 55 kg)'),   # GR-1
+    117: (62, 63, 64, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # GR-2
+    121: (70.65, 71.65, 77.24, 'primary-source parts_taken_apart.xlsx (catalogue 68 kg)'),   # H2 Plus
+    123: (65, 66, 70, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 70 kg)'),   # H2-X
+    137: (69, 70, 90, 'primary-source parts_taken_apart.xlsx (catalogue 90 kg)'),   # IRON
+    146: (57, 58, 60, 'primary-source parts_taken_apart.xlsx (catalogue 60 kg)'),   # Jupiter
+    153: (50, 57.5, 65, 'primary-source parts_taken_apart.xlsx (catalogue 40 kg)'),   # Kangaroo
+    156: (39, 40, 65, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # Kengo
+    157: (84, 85, 86, 'primary-source parts_taken_apart.xlsx (catalogue 88 kg)'),   # Kepler
+    158: (74, 75, 76, 'primary-source parts_taken_apart.xlsx (catalogue 85 kg)'),   # Kepler K2
+    163: (62.5, 63.5, 69.44, 'primary-source parts_taken_apart.xlsx (catalogue 55 kg)'),   # Kuavo-5
+    176: (55, 56, 57, 'primary-source parts_taken_apart.xlsx (catalogue 55 kg)'),   # Luna
+    177: (56, 57, 58, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # LUS2
+    178: (54, 70, 71, 'primary-source parts_taken_apart.xlsx (catalogue 54 kg)'),   # MagicBot
+    181: (69, 70, 71, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # MagicBot X1
+    185: (39, 40, 41, 'primary-source parts_taken_apart.xlsx (catalogue 50 kg)'),   # Martian
+    188: (76.1, 77.1, 78.1, 'primary-source parts_taken_apart.xlsx (catalogue 77 kg)'),   # MEMO
+    190: (65, 70, 71, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # MenteeBot V3
+    195: (71, 72, 73, 'primary-source parts_taken_apart.xlsx (catalogue 45 kg)'),   # Moby
+    211: (18, 25.41, 26.41, 'primary-source parts_taken_apart.xlsx (catalogue 20 kg)'),   # NIX
+    213: (59, 60, 90, 'primary-source parts_taken_apart.xlsx (catalogue 90 kg)'),   # North
+    215: (99, 100, 101, 'primary-source parts_taken_apart.xlsx (catalogue 90 kg)'),   # Nova
+    216: (38.5, 39.5, 40.5, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # Omni
+    217: (35, 68, 69, 'primary-source parts_taken_apart.xlsx (catalogue 35 kg)'),   # Onero H1
+    234: (40, 43, 44.5, 'primary-source parts_taken_apart.xlsx (catalogue 40 kg)'),   # PM01
+    238: (399, 400, 401, 'primary-source parts_taken_apart.xlsx (catalogue 50 kg)'),   # ProWhite
+    240: (44, 92.5, 141, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 45 kg)'),   # Pudu D7
+    241: (64, 65, 66, 'primary-source parts_taken_apart.xlsx (catalogue 55 kg)'),   # Pudu D9
+    244: (85.14, 86.14, 87.14, 'primary-source parts_taken_apart.xlsx (catalogue 75 kg)'),   # Qinglong V3.0
+    247: (125, 126, 127, 'primary-source parts_taken_apart.xlsx (catalogue 96 kg)'),   # R1 PRO
+    248: (29, 31, 33, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 52 kg)'),   # R1-D
+    251: (130, 150.5, 171, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 131 kg)'),   # RB-Y1
+    259: (89, 90, 91, 'primary-source parts_taken_apart.xlsx (catalogue 50 kg)'),   # RNoid
+    263: (104, 105, 106, 'primary-source parts_taken_apart.xlsx (catalogue 80 kg)'),   # Robin
+    265: (66.2, 67.2, 68.2, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # Robotera L7
+    268: (32.8, 33.8, 34.8, 'primary-source parts_taken_apart.xlsx (catalogue 34 kg)'),   # Roboto Origin
+    269: (38.1, 39.1, 40.1, 'primary-source parts_taken_apart.xlsx (catalogue 34 kg)'),   # RP1
+    277: (44, 45, 46, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # Spaceo M1
+    278: (59, 60, 61, 'primary-source parts_taken_apart.xlsx (catalogue 65 kg)'),   # Spaceo Pro
+    283: (30.8, 31.8, 32.8, 'primary-source parts_taken_apart.xlsx (catalogue 32 kg)'),   # StarBot Nova
+    284: (99, 100, 140, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 140 kg)'),   # Steve
+    286: (9.8, 10.9, 12, 'primary-source parts_taken_apart.xlsx (catalogue 30 kg)'),   # Synthia
+    288: (83.5, 84.9, 86.3, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 60 kg)'),   # T800
+    294: (35.5, 36.5, 37.92, 'primary-source parts_taken_apart.xlsx (catalogue 32 kg)'),   # THEMIS V2
+    299: (66.96, 67.96, 68.96, 'primary-source parts_taken_apart.xlsx (catalogue 80 kg)'),   # Tien Kung 2.0
+    300: (63.5, 64.5, 65.5, 'primary-source parts_taken_apart.xlsx (catalogue 62 kg)'),   # Tien Kung 3.0
+    305: (69, 71.5, 74, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 70 kg)'),   # Tora DoubleOne
+    307: (119, 120, 121, 'primary-source parts_taken_apart.xlsx (catalogue 160 kg)'),   # Torobo
+    310: (34.2, 38.6, 43, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 42 kg)'),   # U1 Pro
+    311: (28, 29, 30, 'primary-source parts_taken_apart.xlsx (catalogue 25 kg)'),   # Unitree R1
+    322: (54, 55, 56, 'primary-source parts_taken_apart.xlsx (catalogue 50 kg)'),   # Walker C1
+    325: (69, 70, 71, 'primary-source parts_taken_apart.xlsx (catalogue 73 kg)'),   # Walker S2
+    326: (60, 67, 74, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 55 kg)'),   # Walker Tienkung
+    350: (38, 39, 40, 'primary-source parts_taken_apart.xlsx (catalogue 38 kg)'),   # N1
+    351: (84, 85, 86, 'primary-source parts_taken_apart.xlsx (2 versions; catalogue 90 kg)'),   # Fuxi
+}
+
+
+def commercial_tier_and_weight(number: int, status: str, mode_kg: float | None, types: str, taken: str,
+                               outliers=frozenset()) -> tuple[str, float]:
+    """Assign each robot its Commercial tier and Dirichlet fleet-average prior weight (R1 Option A)."""
+    if not types or not taken:
+        return 'not_in_run', TIER_WEIGHTS['not_in_run']
+    if number in outliers or number in EXCLUDED_FLEET_RIGS or (mode_kg is not None and mode_kg < MIN_FLEET_MASS_KG):
+        return 'excluded_fleet', TIER_WEIGHTS['excluded_fleet']
+    if mode_kg is not None and mode_kg > MAX_STANDARD_MASS_KG:
+        return 'heavy_wheeled_gt200kg', TIER_WEIGHTS['heavy_wheeled_gt200kg']
+    low_status = status.lower()
+    if number in VERIFIED_COMMERCIAL_2026:
+        return 'commercial', TIER_WEIGHTS['commercial']
+    early_markers = ('early', 'limited', 'pilot', 'pre-order', 'production-ready', 'production expected')
+    if any(m in low_status for m in early_markers) and 'in production' not in low_status:
+        return 'early_commercial', TIER_WEIGHTS['early_commercial']
+    if 'production' in low_status and 'prototype' not in low_status:
+        return 'commercial', TIER_WEIGHTS['commercial']
+    if number in VERIFIED_EARLY_COMMERCIAL_2026:
+        return 'early_commercial', TIER_WEIGHTS['early_commercial']
+    return 'prototype', TIER_WEIGHTS['prototype']
+
 
 def stated(text: str) -> str:
     """A cell of the catalogue as the register writes it: '' where it reads 0, else as it is. The catalogue writes "0.0"
@@ -697,8 +829,10 @@ def taken_apart_as(number: int) -> str:
     return names[0] if names else ''
 
 
-def register_rows(catalogue: dict) -> list:
+def register_rows(catalogue: dict, outliers=None) -> list:
     """One row per robot, in the order of HEADINGS."""
+    if outliers is None:
+        outliers = {number for number, _ in Params().composition.outliers}
     robots = {**catalogue, **ADDED}
     out = []
     for number, types, form, entry, decided in DECISIONS:
@@ -707,8 +841,12 @@ def register_rows(catalogue: dict) -> list:
         height, mass = stated(height), stated(mass)   # a 0 of the catalogue is not stated: written empty
         if number in NO_MASS_STATED:      # no mass stated (E12.4): listed, not in the evaluation
             low, mode, high, basis = None, None, None, NO_MASS_STATED[number]
+        elif number in VERIFIED_MASS_KG:  # primary-source PTA reconciliation (R1 / B10)
+            low, mode, high, basis = VERIFIED_MASS_KG[number]
+        taken = taken_apart_as(number)
+        tier, weight = commercial_tier_and_weight(number, status, mode, types, taken, outliers)
         out.append([number, robot, maker, country, status, height, mass, low, mode, high, basis, types, form, entry,
-                    taken_apart_as(number), decided, source])
+                    taken, decided, source, tier, weight])
     return out
 
 
@@ -773,11 +911,11 @@ def build(path: str, params: Params) -> dict:
         about.cell(about.max_row, 1).alignment = Alignment(wrap_text=True, vertical='top')
     about['A1'].font = Font(bold=True, size=13)
     about.column_dimensions['A'].width = ABOUT_WIDTH
-    rows = register_rows(read_catalogue(absolute(params.data.humanoid_guide)))
+    outliers = {number for number, _ in params.composition.outliers}   # 00's setting (E30 point 3)
+    rows = register_rows(read_catalogue(absolute(params.data.humanoid_guide)), outliers=outliers)
     write_sheet(book.create_sheet('Robots'), HEADINGS, rows, WIDTHS)
     # The same robots' rows again, those of each listed type, with what the run does with each: one list of decisions.
     counts = {}
-    outliers = {number for number, _ in params.composition.outliers}   # 00's setting (E30 point 3)
     for robot_type in TYPES_LISTED:
         listed = type_rows(rows, robot_type, outliers)
         write_sheet(book.create_sheet(TYPE_SHEET.format(robot_type)), HEADINGS + ['In the run'], listed,

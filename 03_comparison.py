@@ -48,7 +48,7 @@ six panels, three across and two down:
                                      it, the others together as "Other materials"
   comparison_materials_<k>.png       each material any type holds, split by the group of the kind of part it sits in
   comparison_elements_<k>.png        each element of interest any type holds, split by the material it comes from, in
-                                     alphabetical order of their names (1 Aluminium … 22 Titanium)
+                                     alphabetical order of their names (all 38 harmonized elements)
   comparison_part_groups_1.png       the mass of one robot, split by part group
   comparison_body_regions_1.png      the mass of one robot, split by body region
   comparison_copper_1.png            copper's inflow, split into recycled as copper and fixed in alloys
@@ -507,13 +507,15 @@ def notes(robots: list, outliers: list, params: Params) -> list:
         'often (a robot in two versions, each as often), part by part from its parts file. The comparison chooses '
         'nothing at random; it checks that the runs add up before it makes a page.',
         composition.outlier_words(outliers, params, types=True),
-        'The elements: only the elements of interest, from what is recovered as elements, as on the pages of each '
-        'robot type: copper and nickel each its metal whole; the aluminium, magnesium and titanium alloys the metal '
-        'they hold; the NdFeB magnets their rare earths, cobalt, boron, niobium and gallium; the battery cells their '
-        'lithium, nickel, cobalt and manganese and the copper and aluminium of their foils and tabs; the boards and '
-        'components their metals of interest. Copper in all: the copper recycled as copper and the copper fixed in '
-        'alloys (brass, the aluminium and magnesium alloys, the steels, the magnets), which is not recovered as '
-        'copper, each with its sample in the legend.',
+        'The elements: the 38 harmonized elements of interest, as on the pages of each robot type: copper and nickel '
+        'each its metal whole; the aluminium, magnesium, titanium, brass and steel alloys their base and strategic '
+        'alloying elements (magnesium, zinc, metallurgical silicon, vanadium, chromium, molybdenum, nickel, manganese '
+        'and niobium); the NdFeB magnets their rare earths, cobalt, boron, niobium and gallium (across bulk sintered '
+        'and grain-boundary-diffused grades); the battery cells their lithium, anode graphite, electrolyte phosphorus, '
+        'nickel, cobalt and manganese and the copper and aluminium of their foils and tabs; the boards and components '
+        'their metals of interest and electronic-grade silicon. Copper in all: the copper recycled as copper and the '
+        'copper fixed in alloys (brass, the aluminium and magnesium alloys, the steels, the magnets), which is not '
+        'recovered as copper, each with its sample in the legend.',
         composition.LIGHT_ALLOY_NOTE,   # what the light alloys' panels leave out (E33)
         composition.MAGNETS_NOTE,   # the magnets' and the sensors' part of an element apart (E38 point 5)
         "The part groups and body regions: each robot type's kinds of part placed whole; rough where a kind holds parts "

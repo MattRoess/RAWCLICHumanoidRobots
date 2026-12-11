@@ -156,85 +156,41 @@ class DataParams:
         default=os.path.join('data', 'researched', 'humanoid_register.xlsx'),
         metadata={'doc': 'The register of every known humanoid robot with its one or two robot types.'})
 
-    # THE SIBLING PROJECTS' FILES that robot type 1 taken apart reads where they lie, never copied (Matthias,
-    # 2026-09-21: "Each project owns its data"; agreed for this file 2026-10-27, open point C of its plan). Absolute
-    # paths, because those projects are sibling checkouts and neither may assume where the other sits (as in
-    # RAWCLICStockAndFlow's `battery_composition_dir`). Nothing under them is ever written. 01_schemas.py checks that
-    # each holds what the file names.
-    # SAFE TO CHANGE: yes, when a sibling project moves.
+    # LOCAL PUBLIC MATERIAL & RESOURCE REFERENCE DATA (R2 / R4 / R8, 2026-12-11; CLAUDE.md §6: every project owns
+    # and reads its own local data/ files, 100 % public sources with zero hardcoded iCloud dependencies).
 
-    # RAWCLICVehicleElectronics' board metals, mg per cm2 of board by car board category (sheet PCPComposition): the
-    # gold, silver, palladium, tin and nickel of each G1 board, by the category of the sheet Boards (EVIDENCE.md E2.8b).
-    vehicle_pcb_composition: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICVehicleElectronics/Data/04_VehiclePCBComposition.xlsx'),
-        metadata={'doc': "RAWCLICVehicleElectronics' board metals per cm2 by car board category; read where it lies."})
+    # Local public RAWCLICMaterials tables (Dec 2026): PCBElectronics, PCBArchetypes, SensorMapping, PermanentMagnets
+    # (N30-N54 H/SH/UH/EH), GBD_Parameters (grain-boundary diffusion), CableTypes, and SemiconductorUpstream (Si_11N,
+    # Ga, In BOM + D3 upstream multipliers). Replaces all former iCloud sibling Excel dependencies.
+    rawclic_materials: str = field(
+        default=os.path.join('data', 'researched', 'rawclic_materials_local.xlsx'),
+        metadata={'doc': 'Local public RAWCLICMaterials workbook: PCB/sensor assays, NdFeB magnets & GBD, cables and '
+                         'semiconductor upstream multipliers.'})
 
-    # RAWCLICVehicleElectronics' sensor elements, mg per sensor element by sensor type (sheet Sensor Details): the
-    # elements of each G1 sensor, by the car sensor types of the sheet SensorElements (EVIDENCE.md E2.8b).
-    vehicle_sensor_composition: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICVehicleElectronics/Data/07_VehicleSensorComposition.xlsx'),
-        metadata={'doc': "RAWCLICVehicleElectronics' elements per sensor element by sensor type; read where it "
-                         'lies.'})
+    # Local public USGS / JRC / DOE world mine production (2025) and reserves reference table for all 38 tracked
+    # elements (ElementReference sheet, incl. corrected Vanadium reserves = 21 Mt; public sources only).
+    element_reference: str = field(
+        default=os.path.join('data', 'raw', 'element_reference.xlsx'),
+        metadata={'doc': 'Local public ElementReference workbook: 2025 world mine production and reserves for all 38 '
+                         'tracked elements.'})
 
-    # RAWCLICDataCenters' elements per kg of boards and components (sheet BoardsAndComponents): the tantalum of the
-    # G1's boards (Matthias, 2026-10-27: "There is the tantalum for the PBC of the data center").
-    data_center_element_composition: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICDataCenters/data/researched/04_DataCenterElementComposition.xlsx'),
-        metadata={'doc': "RAWCLICDataCenters' elements per kg of boards (tantalum); read where it lies."})
-
-    # RAWCLICVehicleTractionMotor's NdFeB grades by temperature class (sheet PermanentMagnetNdFeB of its element
-    # workbook), and the project itself, whose own code draws the magnets' elements of a grade class (Matthias,
-    # 2026-10-27: "take the NdBFe composition from the car traction motors"; one copy of the code).
-    traction_motor_magnets: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICVehicleTractionMotor/data/raw/10_MaterialElementDefinitions.xlsx'),
-        metadata={'doc': "RAWCLICVehicleTractionMotor's NdFeB grades by temperature class; read where it lies."})
-    # RAWCLICVehicleTractionMotor's steels (sheets ElectricalSteel and CastFeSteel of the same element workbook): the
-    # electrical steels M19 and M27 of type 1's motors and the stainless steel Type 304 of the RP1's pins and screws,
-    # each a row of minima and of maxima, iron the balance (EVIDENCE.md E5.18; Matthias, 2026-10-29: "Yes, build it",
-    # point 4: "M19, M27 and 304 read where they lie").
-    traction_motor_steels: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICVehicleTractionMotor/data/raw/10_MaterialElementDefinitions.xlsx'),
-        metadata={'doc': "RAWCLICVehicleTractionMotor's electrical steels and stainless steel 304; read where they "
-                         'lie.'})
-    # The world's mine production in 2025 and reserves of each element, for 04's figures (Matthias, 2026-11-06: "Add
-    # also the limit in stock and production like for the data centers"): RAWCLICDataCenters' sheet ElementReference
-    # (U.S. Geological Survey, Mineral Commodity Summaries 2026, its EVIDENCE.md § 24), read where it lies; and for the
-    # elements that sheet does not hold (magnesium, titanium, indium) the USGS data file in RAWCLICDataCenters' sources.
-    # SAFE TO CHANGE: only if the files move.
-    data_center_scenarios: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICDataCenters/data/researched/05_DataCenterScenarios.xlsx'),
-        metadata={'doc': "RAWCLICDataCenters' scenario workbook: its sheet ElementReference, the world's production "
-                         'and reserves of each element; read where it lies.'})
+    # Local public USGS Mineral Commodity Summaries 2026 CSV (copied into data/raw/; read with latin-1 encoding).
     usgs_commodities: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
-                 'RAWCLICDataCenters/documentation/sources/MCS2026_Commodities_Data.csv'),
-        metadata={'doc': "USGS Mineral Commodity Summaries 2026, its data file, in RAWCLICDataCenters' sources: "
-                         'magnesium, titanium and indium; read where it lies.'})
-    traction_motor_dir: str = field(
-        default='/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/RAWCLICVehicleTractionMotor',
-        metadata={'doc': "RAWCLICVehicleTractionMotor, whose own code draws the NdFeB elements of a grade class."})
+        default=os.path.join('data', 'raw', 'MCS2026_Commodities_Data.csv'),
+        metadata={'doc': 'Local copy of USGS Mineral Commodity Summaries 2026 CSV (data/raw/).'})
 
-    # The AI data centres of RAWCLICDataCenters' 08 (Matthias, 2026-11-08: "write 05 combination of results of 04 and
-    # 07 with the distributions", "Yes, build it"; EVIDENCE.md E52; the data centres' stock and flow their stage 07 then,
-    # 08 since 2026-11-12, its file the same). Every project reads its data from its own data/raw/
-    # (GitHub/CLAUDE.md §6): tools/copy_data_center_draws.py copies the element draws of 08's run from its file (the
-    # source, the only setting that names 08's folder, read by that tool alone) into this project's folder, which 05
-    # reads. SAFE TO CHANGE: the source only if 08's file moves; run the tool again whenever 08 has run again.
+    # The AI data centres of RAWCLICDataCenters' 08 (EVIDENCE.md E52). tools/copy_data_center_draws.py (and 05's
+    # automatic freshness sync) copies the element draws of 08's run from its local checkout into data_center_draws_dir,
+    # which 05 reads. SAFE TO CHANGE: the source only if 08's local checkout moves.
     data_center_stock_and_flow_source: str = field(
-        default=('/Users/rm/Library/Mobile Documents/com~apple~CloudDocs/Documents/GitHub/'
+        default=('/Users/rm/Documents/GitHub/'
                  'RAWCLICDataCenters/data/data_center_stock_and_flow/stock_flow_draws.csv'),
-        metadata={'doc': "RAWCLICDataCenters' 08, its draws (stock_flow_draws.csv): copied by "
-                         'tools/copy_data_center_draws.py, read by nothing else.'})
+        metadata={'doc': "RAWCLICDataCenters' 08 draws (stock_flow_draws.csv): copied into data_center_draws_dir by "
+                         'tools/copy_data_center_draws.py / 05 auto-sync.'})
     data_center_draws_dir: str = field(
         default=os.path.join('data', 'raw', 'data_center_stock_and_flow'),
-        metadata={'doc': "The copy of 08's element draws in this project (element_draws.npy, elements.txt, "
-                         'source.txt): what 05 reads.'})
+        metadata={'doc': "The local copy of 08's element draws (inside-fence, total-with-campus, D3 upstream, "
+                         'collected, h100e_stock): what 05 reads.'})
 
 
 @dataclass
@@ -309,6 +265,33 @@ class CompositionParams:
         metadata={'doc': 'The robots of the register not drawn, outliers: (its number, the reason), each once '
                          '(Matthias, 2026-11-04; EVIDENCE.md E30).'})
 
+    # Two-level hierarchical fleet weighting and mass screening bounds (R1 Option A, 2026-12-11): 02 retains single-robot
+    # distributions while also exporting correlated global-epistemic Dirichlet fleet-average draws for 04.
+    min_robot_mass_kg: float = field(
+        default=15.0,
+        metadata={'doc': 'Minimum autonomous robot mass (kg) included in 2025-2040 fleet averages (R1).'})
+    max_standard_mass_kg: float = field(
+        default=200.0,
+        metadata={'doc': 'Mass threshold (kg) above which heavy wheeled kiosks are downweighted in fleet averages (R1).'})
+    fleet_dirichlet_concentration: float = field(
+        default=10.0,
+        metadata={'doc': 'Dirichlet concentration parameter for within-type oligopolistic fleet-mix weighting '
+                         '(N_eff ~ 6-15, calibrated to Counterpoint/IDC 2025-2026 top-5 85-86 % share; R1).'})
+
+    # Material physics & statistical hygiene parameters (R2 / R3 / R7 Option A).
+    gbd_adoption_share: tuple = field(
+        default=(0.30, 0.60, 0.85),
+        metadata={'doc': 'Grain-boundary-diffusion (GBD) NdFeB adoption share (min, mode, max; R2).'})
+    pcb_iman_conover_rho: float = field(
+        default=0.75,
+        metadata={'doc': 'Iman-Conover rank correlation coupling PCB areal mass and copper wt% (R2).'})
+    braked_joint_probability: tuple = field(
+        default=(0.15, 0.35, 0.55),
+        metadata={'doc': 'Discrete mixture probability of electromagnetic holding brakes on full-scale joints (R3).'})
+    log_triangular_span_threshold: float = field(
+        default=10.0,
+        metadata={'doc': 'Max/min ratio threshold above which positive trace assays use log-triangular draws (R7).'})
+
 
 @dataclass
 class StockFlowParams:
@@ -324,12 +307,14 @@ class StockFlowParams:
     # humanoid robots of 04 ("Use the numbers in the article", "It gives 70x10E9"). Its model takes them as stocks at
     # 1 January (model/costSide.js: "scenario H100e / Q_robot are Jan-1 (start-of-year) stocks").
     # SAFE TO CHANGE: only with the article; one value a year, the years without a gap.
+    # Option 1 dating (R8, aligned with overhauled RAWCLICDataCenters 08): Plan A Jan-1 stocks from 1 Jan 2024
+    # (8.62 M, constant-rate back-extrapolation of 10 M / 1.16) through 1 Jan 2040 (70 B); flows cover 2024 Q1-2039 Q4.
     robots: tuple = field(
-        default=((2025, 10e6), (2026, 11.6e6), (2027, 13.3e6), (2028, 15.3e6), (2029, 18.2e6), (2030, 23e6),
-                 (2031, 35.7e6), (2032, 72e6), (2033, 170e6), (2034, 423e6), (2035, 1.0e9), (2036, 2.26e9),
-                 (2037, 5.28e9), (2038, 12.5e9), (2039, 29.7e9), (2040, 70e9)),
-        metadata={'doc': "The robots in the world, ai-2040.com Plan A (its economics explorer's row Robots; EVIDENCE.md "
-                         "E40), each at the end of its year, as the humanoid robots of 04."})
+        default=((2024, 8.62e6), (2025, 10e6), (2026, 11.6e6), (2027, 13.3e6), (2028, 15.3e6), (2029, 18.2e6),
+                 (2030, 23e6), (2031, 35.7e6), (2032, 72e6), (2033, 170e6), (2034, 423e6), (2035, 1.0e9),
+                 (2036, 2.26e9), (2037, 5.28e9), (2038, 12.5e9), (2039, 29.7e9), (2040, 70e9)),
+        metadata={'doc': 'The robots in the world at 1 January of each year, ai-2040.com Plan A (Option 1: 1 Jan 2024 '
+                         'start 8.62 M through 1 Jan 2040 70 B; R8).'})
 
     # A robot's lifetime, years, spread among the robots of each quarter as RAWCLICDataCenters' 08 spreads its GPUs'
     # (min, mode, max of a triangle; Matthias, 2026-11-06: "have real lifetimes not something fixed like this", to the
@@ -365,23 +350,23 @@ class StockFlowParams:
     # and planetary gearboxes "up to 30,000 hours" (Wittenstein; EVIDENCE.md E43). A robot's joints are replaced
     # whenever they wear out (Matthias, 2026-11-06: "Yes, replace joints"), the joint kinds 01 numbers 1 to 6.
     # SAFE TO CHANGE: only with new sources; in order, above 0.
+    # Primary PDF Gate verified joint operating life (R6, replacing 1zzq Wittenstein 30,000 h): Nabtesco RV K = 6,000 h
+    # and Harmonic Drive CSG L10 = 10,000 h with ISO 281 partial-load cubic scaling -> 6,000 / 12,000 / 22,000 h.
     joint_life_hours: tuple = field(
-        default=(7000.0, 10000.0, 30000.0),
-        metadata={'doc': "A joint's life, operating hours (min, mode, max), spread among the joints (EVIDENCE.md "
-                         'E43).'})
+        default=(6000.0, 12000.0, 22000.0),
+        metadata={'doc': "A joint's operating life, hours (min, mode, max): Nabtesco RV & Harmonic Drive CSG ISO-281 "
+                         'partial-load life (replaces 1zzq; R6).'})
 
-    # A battery pack's charges until it holds 80 % of its capacity (min, mode, max), spread among the packs: Fourier's
-    # GR-3 "Cycle Life ≥500 (80%DOD)" and N1 "≥800 cycles, SOH 80%", a cell maker's "more than 80% after 1000 cycles"
-    # (EVIDENCE.md E39.2). A pack is replaced when its capacity falls below `battery_replaced_below`; the charges to that
-    # share by a straight-line fade from 100 % to 80 % (an approximation: real cells fade faster at first and near
-    # their end). Each pack is charged once a day: a robot holds as many packs as a day's work needs (Matthias,
-    # 2026-11-06: "Have at least so many battery packs ready for use as it is needed to have them for 1 day to switch.
-    # So they can recharge slowly").
-    # SAFE TO CHANGE: only with new sources; in order, above 0.
+    # Primary datasheet verified high-Ni 21700 NMC/NCMA battery cycles to 80 % SOH (replaces 1zzq GR-3 DOD; R6):
+    # Samsung 50S (250-500 high-rate), Molicel P45B (500), LG M50LT (600-1,000) -> 400 / 800 / 1,500 cycles.
     battery_cycles_to_80: tuple = field(
-        default=(500.0, 800.0, 1000.0),
-        metadata={'doc': "A battery pack's charges until 80 % of its capacity (min, mode, max), spread among the packs "
-                         '(EVIDENCE.md E39.2).'})
+        default=(400.0, 800.0, 1500.0),
+        metadata={'doc': 'High-Ni NMC/NCMA battery pack cycles to 80 % SOH (min, mode, max; replaces 1zzq; R6).'})
+
+    # Modern LFP (EVE LF100LA/LF280K, CATL 160-185 Wh/kg) battery pack cycles to 80 % SOH (R6).
+    lfp_cycles_to_80: tuple = field(
+        default=(1500.0, 3000.0, 5000.0),
+        metadata={'doc': 'Modern LFP battery pack cycles to 80 % SOH (min, mode, max; EVE/CATL primary datasheets; R6).'})
 
     # The capacity below which a pack is replaced (min, mode, max), one value a draw: Matthias, 2026-11-06, "battery
     # packs will be repalce as soon as the capacity go below 80% +-5%".
@@ -425,6 +410,63 @@ class StockFlowParams:
         default=((2025, 0.10), (2040, 0.30)),
         metadata={'doc': "How far the share of each robot type lies from its mode in 95 % of the draws, as a share of "
                          "the mode, in 2025 and 2040 (Matthias's 10 % and 30 %)."})
+
+    # Coupled physical operating power P_avg(type), W (replaces 1zzq Walker S2 2 h runtime via T_run = E_pack(02)/P_avg;
+    # Gate 1 & R6): anchored to Unitree G1/H2 (210-324 W), Moby (200 W), Figure 03 (460-575 W), Digit 5 (~600-800 W).
+    operating_power_w: tuple = field(
+        default=((1, (150.0, 240.0, 380.0)), (2, (250.0, 460.0, 750.0)), (3, (400.0, 650.0, 1100.0)),
+                 (4, (180.0, 320.0, 550.0)), (5, (500.0, 850.0, 1400.0)), (6, (450.0, 750.0, 1250.0))),
+        metadata={'doc': 'Average operating power (W, min/mode/max) by robot type 1-6 for coupled T_run = E_pack/P_avg '
+                         '(replaces 1zzq; R6).'})
+
+    # Type-specific daily active operating hours (R5 Option A, replacing forced 24/7 on every type).
+    duty_hours_by_type: tuple = field(
+        default=((1, (2.0, 5.0, 10.0)), (2, (8.0, 14.0, 20.0)), (3, (14.0, 19.0, 23.0)),
+                 (4, (8.0, 13.0, 18.0)), (5, (10.0, 16.0, 22.0)), (6, (6.0, 12.0, 18.0))),
+        metadata={'doc': 'Active operating hours per day (min/mode/max) by robot type 1-6 (R5).'})
+
+    # Little's Law continuous-swap pack sizing parameters (R5 & Gate 1: Digit 5 Nyobolt 9 min = 0.15 h ultra-fast floor).
+    charge_time_hours: tuple = field(
+        default=(0.15, 0.75, 2.0),
+        metadata={'doc': 'Battery pack recharge time (hours, min/mode/max: 9 min ultra-fast to 2 h slow charge; R5).'})
+    pack_buffer_factor: tuple = field(
+        default=(1.05, 1.15, 1.30),
+        metadata={'doc': "Spare-pack fleet buffer multiplier on Little's Law active swap sizing (min, mode, max; R5)."})
+
+    # Physically consistent stochastic 2025->2040 technology evolution (R5).
+    battery_wh_per_kg_2040: tuple = field(
+        default=(320.0, 420.0, 550.0),
+        metadata={'doc': 'Stochastic 2040 cell-level specific energy (Wh/kg, min/mode/max; R5).'})
+    lightweighting_realization: tuple = field(
+        default=(0.25, 0.50, 0.80),
+        metadata={'doc': 'Stochastic share of workbook 2025-2040 structural lightweighting roadmap realized (R5).'})
+
+    # Smooth Weibull survival & E46.1 EoL collection rates (R6).
+    weibull_shape: tuple = field(
+        default=(2.5, 3.5, 5.0),
+        metadata={'doc': 'Weibull survival shape parameter beta for robots, joints and battery packs (min, mode, max; R6).'})
+    eol_collection_b2b: tuple = field(
+        default=(0.20, 0.70, 0.95),
+        metadata={'doc': 'End-of-life collection rate for B2B fleet types 3, 5, 6 (min, mode, max; E46.1 / R6).'})
+    eol_collection_dispersed: tuple = field(
+        default=(0.12, 0.39, 0.65),
+        metadata={'doc': 'End-of-life collection rate for dispersed types 1, 2, 4 (min, mode, max; E46.1 / R6).'})
+
+    # AR(1) fleet growth uncertainty & positive DC-Robot macro coupling in 05 (R7).
+    growth_ar1_rho: float = field(
+        default=0.85,
+        metadata={'doc': 'Quarterly AR(1) persistence parameter for log-growth trajectory shocks around Plan A Q_robot (R7).'})
+    growth_ar1_sigma: float = field(
+        default=0.04,
+        metadata={'doc': 'Quarterly AR(1) innovation std for Plan A Q_robot trajectory shocks (~+/-25-35 % by 2040; R7).'})
+    macro_dc_robot_rho: tuple = field(
+        default=(0.30, 0.60, 0.85),
+        metadata={'doc': 'Positive rank correlation coupling AI Data Center and Humanoid Robot growth shocks in 05 (R7).'})
+
+    # Pinned USGS MCS reference year (B4 / R8: decoupled from Option 1 FIRST=2024 so Mg/Ti reserves are never dropped).
+    usgs_reference_year: int = field(
+        default=2025,
+        metadata={'doc': 'Reference year selected from MCS2026_Commodities_Data.csv (pinned 2025, decoupled from FIRST; R8).'})
 
 
 @dataclass
@@ -522,6 +564,9 @@ class OutputParams:
     font_folder: str = field(
         default=os.path.join('fonts', 'Luciole'),
         metadata={'doc': 'The folder of the font files (.ttf) of the font, in the project, in git.'})
+    figures_only: bool = field(
+        default=False,
+        metadata={'doc': 'When True, stages redraw figures from existing saved draws without re-running Monte Carlo.'})
 
 
 @dataclass
@@ -543,7 +588,8 @@ def absolute(path: str) -> str:
 def validate(params: Params) -> None:
     """Stop with a ParameterError, in plain words, when a setting cannot be used as written."""
     data = params.data
-    for name in ('workbook', 'shared_lists', 'element_recipes', 'parts_taken_apart'):
+    for name in ('workbook', 'shared_lists', 'element_recipes', 'parts_taken_apart', 'rawclic_materials',
+                 'element_reference'):
         if not getattr(data, name).lower().endswith('.xlsx'):
             raise ParameterError(f'data.{name} must be an .xlsx workbook, not {getattr(data, name)!r}.')
     # One parts file per robot type, each in its type's folder: the path must name the folder.
@@ -581,13 +627,23 @@ def validate(params: Params) -> None:
         raise ParameterError('composition.outliers must be a tuple of (register number, reason) pairs, each number '
                              f"once, such as ((208, 'built as a few, never in large numbers'),), not {outliers!r}.")
 
-    # The sibling projects' files: absolute, .xlsx where a file is named.
-    for name in ('vehicle_pcb_composition', 'vehicle_sensor_composition', 'data_center_element_composition',
-                 'traction_motor_magnets', 'traction_motor_steels', 'traction_motor_dir', 'data_center_scenarios'):
-        value = getattr(data, name)
-        if not os.path.isabs(value) or (name != 'traction_motor_dir' and not value.lower().endswith('.xlsx')):
-            raise ParameterError(f'data.{name} must be an absolute path' + ('' if name == 'traction_motor_dir' else
-                                 ' to an .xlsx workbook') + f', not {value!r}.')
+    if not 0 < composition.min_robot_mass_kg < composition.max_standard_mass_kg:
+        raise ParameterError(f'composition.min_robot_mass_kg ({composition.min_robot_mass_kg}) must be above 0 and '
+                             f'below max_standard_mass_kg ({composition.max_standard_mass_kg}).')
+    if composition.fleet_dirichlet_concentration <= 0:
+        raise ParameterError('composition.fleet_dirichlet_concentration must be above 0, not '
+                             f'{composition.fleet_dirichlet_concentration}.')
+    for name in ('gbd_adoption_share', 'braked_joint_probability'):
+        low, mode, high = getattr(composition, name)
+        if not (0 <= low <= mode <= high <= 1 and low < high):
+            raise ParameterError(f'composition.{name} must be a min, mode, max in [0, 1] with min < max, not '
+                                 f'{getattr(composition, name)!r}.')
+    if not -1 < composition.pcb_iman_conover_rho < 1:
+        raise ParameterError(f'composition.pcb_iman_conover_rho must be strictly between -1 and 1, not '
+                             f'{composition.pcb_iman_conover_rho}.')
+    if composition.log_triangular_span_threshold <= 1:
+        raise ParameterError(f'composition.log_triangular_span_threshold must be above 1, not '
+                             f'{composition.log_triangular_span_threshold}.')
 
     # 04's robots: one value a year from 0 up, the years without a gap, two at least (a year's flow needs the next 1
     # January). Its triangles in order, their min below their max (a triangle, never a single number); the capacity
@@ -600,15 +656,34 @@ def validate(params: Params) -> None:
         raise ParameterError('stock_and_flow.robots must be (year, robots) pairs, one a year without a gap, two at '
                              f'least, each above 0, not {robots!r}.')
     flow = params.stock_and_flow
-    for name in ('robot_lifetime_years', 'joint_life_hours', 'battery_cycles_to_80', 'battery_replaced_below',
-                 'lifetime_factor'):
+    for name in ('robot_lifetime_years', 'joint_life_hours', 'battery_cycles_to_80', 'lfp_cycles_to_80',
+                 'battery_replaced_below', 'lifetime_factor', 'charge_time_hours', 'pack_buffer_factor',
+                 'battery_wh_per_kg_2040', 'lightweighting_realization', 'weibull_shape',
+                 'eol_collection_b2b', 'eol_collection_dispersed', 'macro_dc_robot_rho'):
         low, mode, high = getattr(flow, name)
         if not (0 < low <= mode <= high and low < high):
             raise ParameterError(f'stock_and_flow.{name} must be a min, mode and max above 0, in order, the min below '
                                  f'the max, not {getattr(flow, name)!r}.')
-    if flow.battery_replaced_below[2] >= 1:
-        raise ParameterError(f'stock_and_flow.battery_replaced_below must stay below 1, not '
-                             f'{flow.battery_replaced_below!r}.')
+    for name in ('battery_replaced_below', 'lightweighting_realization', 'eol_collection_b2b',
+                 'eol_collection_dispersed', 'macro_dc_robot_rho'):
+        if getattr(flow, name)[2] >= 1:
+            raise ParameterError(f'stock_and_flow.{name} must stay below 1, not {getattr(flow, name)!r}.')
+    for name in ('operating_power_w', 'duty_hours_by_type'):
+        table = getattr(flow, name)
+        if sorted(t for t, _ in table) != [1, 2, 3, 4, 5, 6]:
+            raise ParameterError(f'stock_and_flow.{name} must cover robot types 1 to 6 once, not {table!r}.')
+        for t, (low, mode, high) in table:
+            if not (0 < low <= mode <= high and low < high):
+                raise ParameterError(f'stock_and_flow.{name} type {t} must have 0 < min <= mode <= max (min < max).')
+            if name == 'duty_hours_by_type' and high > 24:
+                raise ParameterError(f'stock_and_flow.duty_hours_by_type type {t} max cannot exceed 24 h, not {high}.')
+    if not 0 <= flow.growth_ar1_rho < 1:
+        raise ParameterError(f'stock_and_flow.growth_ar1_rho must be in [0, 1), not {flow.growth_ar1_rho}.')
+    if flow.growth_ar1_sigma < 0:
+        raise ParameterError(f'stock_and_flow.growth_ar1_sigma must be >= 0, not {flow.growth_ar1_sigma}.')
+    if not isinstance(flow.usgs_reference_year, int) or not 2000 <= flow.usgs_reference_year <= 2040:
+        raise ParameterError(f'stock_and_flow.usgs_reference_year must be a year between 2000 and 2040, not '
+                             f'{flow.usgs_reference_year!r}.')
     for name in ('research_share', 'type_share_spread'):
         value = getattr(flow, name)
         if (not isinstance(value, tuple) or [y for y, _ in value] != [2025, 2040]
@@ -626,15 +701,16 @@ def validate(params: Params) -> None:
         raise ParameterError('stock_and_flow.runtime_2025_hours must give hours above 0 for robot types 1, 3 and 5, '
                              f'not {flow.runtime_2025_hours!r}.')
 
-    if not os.path.isabs(data.usgs_commodities) or not data.usgs_commodities.lower().endswith('.csv'):
-        raise ParameterError(f'data.usgs_commodities must be an absolute path to a .csv file, not '
-                             f'{data.usgs_commodities!r}.')
+    if not data.usgs_commodities.lower().endswith('.csv'):
+        raise ParameterError(f'data.usgs_commodities must be a .csv file, not {data.usgs_commodities!r}.')
     if (not os.path.isabs(data.data_center_stock_and_flow_source)
             or not data.data_center_stock_and_flow_source.lower().endswith('.csv')):
         raise ParameterError(f'data.data_center_stock_and_flow_source must be an absolute path to a .csv file, not '
                              f'{data.data_center_stock_and_flow_source!r}.')
     if not str(data.data_center_draws_dir).strip():
         raise ParameterError('data.data_center_draws_dir is empty.')
+    if not isinstance(params.output.figures_only, bool):
+        raise ParameterError(f'output.figures_only must be True or False, not {params.output.figures_only!r}.')
 
     for name in ('schemas_dir', 'composition_dir', 'composition_figures_dir', 'comparison_dir', 'parts_dir',
                  'parts_figures_dir', 'stock_and_flow_dir', 'stock_and_flow_figures_dir', 'combined_dir',
@@ -675,7 +751,9 @@ def source_status(params: Params) -> str:
     """Which of the input files and folders are on disk, one line each."""
     lines = []
     for label, path in (('workbook', params.data.workbook), ('shared lists', params.data.shared_lists),
-                        ('recipes', params.data.element_recipes), ('sources', params.data.sources_dir)):
+                        ('recipes', params.data.element_recipes), ('materials', params.data.rawclic_materials),
+                        ('references', params.data.element_reference), ('usgs csv', params.data.usgs_commodities),
+                        ('sources', params.data.sources_dir)):
         state = 'present' if os.path.exists(absolute(path)) else 'MISSING'
         lines.append(f'{label:<13} {path}: {state}')
     # The parts files: one per robot type taken apart, each in its folder.
