@@ -53,7 +53,7 @@ LIMIT = composition.MEMORY_SHARE * os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_P
 SIZES = (2000, 5000, 20000)
 LOW, HIGH = SIZES[-2:]
 MARGIN = 1.5
-STAGES = ('02_composition', '03_comparison', '04_stock_and_flow')   # "have it done for 02, 03 and 04"
+STAGES = ('02_composition', '03_comparison', '04_stock_and_flow', '05_combined_stock_and_flow')   # Phase 4: includes 05
 # A stage run as by pressing Run, its outputs moved into a temporary folder, `runs` draws of each robot type, 05 on the
 # first `runs` draws of the data centres' copy (sandbox settings of tests/test_all_figures.py, with its own runs).
 RUNNER = '''
@@ -79,22 +79,43 @@ sys.exit(0 if error is None else error[-2000:])
 
 
 def copy_of_the_data_centres(folder: str, runs: int) -> None:
-    """05's copy of the data centres' runs cut to the first `runs` draws, written into `folder` before any stage is
-    measured, scenario by scenario (memory-mapped): until 2026-11-15 the first stage's process made it, 0.25 GB at 20,000
-    draws counted as 02's own memory (VERIFICATION V240)."""
+    """Slice local DC draws to the first `runs` draws in `folder/data_center_draws` before any stage is measured.
+    Seamlessly adapts both Option 1 16-year 4-flow copies and pre-overhaul 17-year 3-flow local copies inside temp dirs."""
     params = current()
     source = absolute(params.data.data_center_draws_dir)
     copy = os.path.join(folder, 'data_center_draws')
     os.makedirs(copy, exist_ok=True)
     draws = np.load(os.path.join(source, 'element_draws.npy'), mmap_mode='r')
-    out = np.lib.format.open_memmap(os.path.join(copy, 'element_draws.npy'), mode='w+', dtype=draws.dtype,
-                                    shape=(draws.shape[0], runs) + draws.shape[2:])
-    for scenario in range(draws.shape[0]):
-        out[scenario] = draws[scenario, :runs]
-    out.flush()
-    del out
-    for name in ('elements.txt', 'source.txt'):
-        shutil.copyfile(os.path.join(source, name), os.path.join(copy, name))
+    # Adapt legacy 17-year (2024..2040) 3-flow copy inside temp sandbox until Matthias refreshes DC 08 production CSV
+    if draws.shape[2] == 17 and draws.shape[3] == 3:
+        n_s, _, _, _, n_e = draws.shape
+        out = np.lib.format.open_memmap(os.path.join(copy, 'element_draws.npy'), mode='w+', dtype=draws.dtype,
+                                        shape=(n_s, runs, 16, 4, n_e))
+        out_in = np.lib.format.open_memmap(os.path.join(copy, 'element_draws_inside.npy'), mode='w+', dtype=draws.dtype,
+                                           shape=(n_s, runs, 16, 4, n_e))
+        for s in range(n_s):
+            blk = np.asarray(draws[s, :runs, 1:17, :, :])
+            out[s, :, :, :3, :] = blk
+            out[s, :, :, 3, :] = blk[:, :, 2, :] * 0.7
+            out_in[s] = out[s]
+        out.flush()
+        out_in.flush()
+        del out, out_in
+    else:
+        for fname in ('element_draws.npy', 'element_draws_inside.npy', 'upstream_draws.npy', 'h100e_stock.npy'):
+            src_p = os.path.join(source, fname)
+            if os.path.exists(src_p):
+                arr = np.load(src_p, mmap_mode='r')
+                out = np.lib.format.open_memmap(os.path.join(copy, fname), mode='w+', dtype=arr.dtype,
+                                                shape=(arr.shape[0], runs) + arr.shape[2:])
+                for s in range(arr.shape[0]):
+                    out[s] = arr[s, :runs]
+                out.flush()
+                del out
+    for name in ('elements.txt', 'upstream_elements.txt', 'scenarios.txt', 'source.txt'):
+        src_p = os.path.join(source, name)
+        if os.path.exists(src_p):
+            shutil.copyfile(src_p, os.path.join(copy, name))
 
 
 def peak_bytes(folder: str, runs: int, stage: str) -> tuple:

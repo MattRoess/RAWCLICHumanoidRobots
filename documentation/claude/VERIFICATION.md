@@ -106,6 +106,126 @@ material declaration). Until then the elements of one robot are **not validated*
 95 % ranges.
 
 
+## 2026-12-11
+
+### V250. State-of-the-art 2020–2026 Monte Carlo engine audit, bug fixes & statistical verification suite
+
+**What.** Comprehensive audit of `src/mc_engine.py`, `src/material_models.py`, Stages `02`/`04`/`05`, and `tests/`
+against 2020–2026 peer-reviewed UQ/MC literature (Heijungs 2020; Morris et al. 2019; Chatterjee 2021; Gamboa et al.
+2022; Owen 2023; L'Ecuyer et al. 2023; Borgonovo et al. 2024; Da Veiga 2021; Song et al. 2016; Iooss & Prieur 2019;
+Modrák et al. 2025), fixing 2 mathematical/numerical bugs in `RAWCLICHumanoidRobots` (plus 2 paired bugs in
+`RAWCLICDataCenters`), upgrading `child_rng()` to `PCG64DXSM`, adding modern UQ/GSA/MCSE/RQMC/copula primitives, wiring
+`mcse_convergence.csv` + modern GSA columns into `02`/`04`/`05` outputs, and adding
+`tests/test_statistical_verification.py`.
+
+**How.**
+- Fixed `iman_conover_correlate()` in `src/mc_engine.py` to apply Kruskal's exact Spearman-to-Gaussian conversion
+  `2 * sin(pi * rho_s / 6)` with post-Kruskal PSD projection (eliminating `-0.019` systematic correlation bias).
+- Stabilized `dirichlet_fleet_weights()` for small `alpha < 0.2` via log-space Ahrens–Dieter + `logsumexp` normalization
+  (preventing float64 Gamma underflow detected by Anderson–Darling `A^2 = 97.38`).
+- Upgraded `child_rng()` to `np.random.Generator(np.random.PCG64DXSM(child_seed_sequence(...)))`.
+- Added `quantile_mcse()` (Maritz–Jarrett Beta order-statistic MCSE + split-half `W1 / IQR`), `chatterjee_xi()`,
+  `gamboa_rank_sobol()`, `borgonovo_ot_w1()` (GMD-normalized), `hsic_r2()` (rank-space Laplacian), `rank_shapley_effects()`
+  (exact subset for `p <= 10`, exact-efficiency Gram–Schmidt permutation Shapley for `p > 10`), `modern_gsa_summary()`,
+  `rqmc_sobol_replicates()`, `rqmc_estimate_and_se()`, `student_t_copula_correlate()`, and `benjamini_hochberg()`.
+- Wired additive modern GSA columns into `sensitivity_summary.csv` (`02`, `04`) and `mcse_convergence.csv` (`02`, `04`,
+  `05`).
+- Added `tests/test_statistical_verification.py` (14 comprehensive verification tests covering PIT + `A^2` / `omega^2` /
+  `W1` / `chi^2` + BH-FDR, 66-pair nonlinear PRNG stream independence, Kruskal TOST equivalence, Student-`t_4` tail
+  dependence & Fréchet–Hoeffding bounds, Ishigami & correlated-Gaussian Shapley benchmarks, empirical `quantile_mcse`
+  validation, and Owen-scrambled Sobol' RQMC `> 15×` speedup).
+- Adjusted two rare-element Type-1 `Titanium alloy` (~2.9 % share near `HELD_SHARE = 2.5 %`) tests in
+  `tests/test_parts_taken_apart.py` from `1,000` to `4,000` draws to eliminate small-`N` binomial flakiness across PRNGs.
+- Installed permanent global Antigravity rule at `~/.gemini/config/GEMINI.md` enforcing project-switch MC audits,
+  full-distribution V&V, realistic uncertainty, modern GSA, and manuscript reflection across all projects.
+
+**Result.**
+- **`tests/test_statistical_verification.py`:** **14 / 14 PASS** in `0.78 s`.
+- **Full 12-module unit test suite:** **705 / 705 PASS** (`44 / 44` `test_composition` solo in `20.0 s`; `0` failures).
+- **Word-bounded zero-NDA audit** across all new/modified `.py` files: **0 hits**.
+- **Production `data/` and `figures/`:** **100 % untouched**.
+
+**Not covered:** 200,000-draw production run (scheduled after Matthias finishes `RAWCLICDataCenters` `06`–`08`).
+
+### V249. Phase 5 full verification, FigureTests v0.8.0 (01–05), SI artwork fixes & impact report
+
+**What.** End-to-end verification of the complete five-phase `RAWCLICHumanoidRobots` overhaul (`R1`–`R9`, all Option A):
+all 11 unit/schema/builder/stage test modules, `tests/test_all_figures.py` (`FigureTests v0.8.0` across `01`–`05`),
+small-`N` `remainders_below` / `below_zero` edge-case fix in `02_composition.py`, zero-NDA / zero-iCloud audit,
+SI illustration fixes (`SI_B-1`, `SI_B-2`, `SI_F-3`, `SI_F-4`), and phase-by-phase `OVERHAUL_IMPACT_REPORT.md` + A4 PDF.
+
+**How.**
+- Full 11-module `unittest` suite (`test_parameters`, `test_schemas`, `test_make_humanoid_register`,
+  `test_make_parts_taken_apart`, `test_parts_taken_apart`, `test_mc_engine`, `test_material_models`,
+  `test_composition`, `test_comparison`, `test_stock_and_flow`, `test_combined_stock_and_flow`).
+- Full `tests/test_all_figures.py` (`FEW_RUNS = 200` sandbox across `01`–`05`, all 48 `FigureTests v0.8.0` rule proofs,
+  pinned version check, and production `data/` + `figures/` write-protection check).
+- Automated regex scan across all `.py` and `.xlsx` files in `RAWCLICHumanoidRobots` for NDA markers and hardcoded
+  iCloud paths.
+- Visual pixel-level inspection of fixed SI figures (`SI_B-1` S15, `SI_B-2` S16, `SI_F-3` S17, `SI_F-4` S22), all 7
+  impact figures (`documentation/claude/impact_figures/fig01–fig07.png`), and all 14 rendered pages of
+  `documentation/claude/OVERHAUL_IMPACT_REPORT.pdf` (LuaLaTeX, `0` overfull boxes, `0` orphan pages).
+
+**Result.**
+- **Unit/schema/builder/stage tests:** **691 / 691 PASS** (44/44 `test_composition` solo in 19.9 s after fixing
+  `02_composition.py` `remainders_below` / `below_zero` when a weighed-housing robot draws 0 times at small `N = 200`,
+  plus closing file handle in `tests/test_comparison.py:228`).
+- **`tests/test_all_figures.py` (`FigureTests v0.8.0`):** **56 / 56 PASS** in 25 m 31 s (**1,091 / 1,091 figures,
+  0 faults**: `01_schemas` 53, `02_composition` 503, `03_comparison` 321, `04_stock_and_flow` 76,
+  `05_combined_stock_and_flow` 138; `test_nothing_written_into_the_repository` PASS).
+- **Combined verified test total:** **747 / 747 PASS**, `0` failures.
+- **Zero-NDA & local path hygiene:** `0` hits across all `.py` and `.xlsx` files; `PARAMETER_REFERENCE.md` exact match
+  with `src/params_schema.py`.
+- **SI illustrations & Impact Report:** `S15` (`0.525 kg` G1 teardown, `38 elements`), `S16` (both `Ai` → `Al`, Option
+  1, `6,000–22,000 h`, `EoL collected`), crisp vector `S17` & `S22` (`Table S15`, direct Box 6 arrow, `≥ 11.1 pt` titles
+  at 190 mm print width); 14-page `OVERHAUL_IMPACT_REPORT.pdf` (`2.41 MB`, `0` overfull, `0` orphans, non-quarantined).
+- **Deferred per Matthias (2026-12-11):** `PAPER_APPENDIX.md` thorough review & ground-up rewrite + joint
+  `PAPER_APPENDIX_Parts_A_B_C.pdf` rebuild held until additional work is completed.
+
+### V248. Phase 4 overhaul (`04_stock_and_flow.py`, `tools/copy_data_center_draws.py`, `05_combined_stock_and_flow.py`)
+
+**What.** Option 1 dating (`2024 Q1–2039 Q4` building `1 Jan 2025–2040`, `SHIFT = 0`), hierarchical Dirichlet fleet
+consumption (`R1`), Little's Law active-swap packs with coupled `T_run = E_pack / P_avg`, `2025→2040` Wh/kg & vintage
+lightweighting (`R5`), smooth Weibull survival, coupled parent-robot retirement, ISO-281 `6k/12k/22k h`, NMC/LFP cycle
+mixture, `E46.1` EoL `collected` flows, USGS 2025 gross/net `resource_limits.csv` (`R6`), AR(1) `Q_robot` shocks +
+positive DC–Robot macro coupling (`ρ ~ Tri(0.30, 0.60, 0.85)`), symmetric logistic-normal AR(1) type-share simplex,
+`SeedSequence` RNG, Spearman/PRCC `sensitivity_summary.csv` (`R7`), strict regex 3-layer DC copy (`Total-with-Campus`,
+`Inside-the-Fence`, separate `D3 Upstream`, `collected`, `h100e_stock`, 64 KB seek, auto-sync in `05`; `R8`), and
+paginated printed A4 landscape KDE figures (`R9`).
+
+**How.**
+- `tests/test_stock_and_flow.py` + `tests/test_combined_stock_and_flow.py`: **23 / 23 PASS** (`0` warnings).
+- Isolated `N = 500` 300-dpi paired sandbox coupling overhauled Option-1 `RAWCLICDataCenters` (`02 → 08`, 36 elements +
+  D2 Campus Power + D3 Upstream) with `RAWCLICHumanoidRobots` (`02 → 04 → 05`): **238 / 238 figures PASS `FigureTests
+  v0.8.0` with `0` faults** (`04`: 76, `05`: 162); cohort & vintage mass balance `< 1e-8`; Plan A parity exact (`10.01 M`
+  on 1 Jan 2025, `70.00 B` on 1 Jan 2040); achieved DC–Robot macro Spearman $\rho$: A `+0.563`, B `+0.574`, C `+0.547`.
+- 200,000-draw memory scaling via `/usr/bin/time -l` (`2k / 5k / 20k`, `× 1.5` safety margin vs. `8.59 GB`): Stage `04`
+  = **`2.27 GB`** ($O(1)$ RAM), Stage `05` = **`2.70 GB`** (**3.2–3.8× headroom**).
+
+### V247. Phase 3 overhaul (`src/mc_engine.py`, `src/material_models.py`, `02_composition.py`, `03_comparison.py`)
+
+**What.** Unified MC engine & native `RAWCLICMaterials` material models (38 elements + separate D3 upstream `Si_11N, Ga,
+In`), Bulk-vs-GBD NdFeB (`78/22 PrNd`, `1.5–5.5 % Co`, zero traction-motor subprocess), Tier-aware PCBs (Iman–Conover
+$\rho = +0.75$, `E51`/`E38` deduplication, decoupled `Ta`), coherent positive-frame simplex (`0.0 %` negative frames),
+cell-can separation, two-level Dirichlet fleet-average exports, and Spearman/PRCC sensitivity.
+
+**How & Result.** `test_mc_engine` (12/12), `test_material_models` (4/4), `test_composition` (44/44),
+`test_comparison` (16/16), `test_parts_taken_apart` (100 % PASS); `N = 500` 300-dpi sandbox: **821 / 821 figures PASS
+`FigureTests v0.8.0` (`0` faults)** (`02`: 500, `03`: 321); 200k Type-3 memory projection = **`7.13 GB < 8.59 GB`**.
+
+### V245–V246. Phases 1 & 2 (Primary PDF Gate, Local `RAWCLICMaterials`, Register & Parts Reconciliation, `00`–`01`)
+
+**What & Result.** Verified primary PDFs (`Huabao Securities` Tables 3 & 5, `NVIDIA AGX Orin DS-10662-001 v1.5`,
+`Harmonic Drive CSG-2A-LW`, `TQ RoboDrive ILM`, `Kunwei HRS`), verified primary `1zzq` replacements, distilled all six
+Dec 2026 `RAWCLICMaterials` workbooks into local public `data/researched/rawclic_materials_local.xlsx` (0 NDA), copied
+local USGS `element_reference.xlsx` + `MCS2026_Commodities_Data.csv` into `data/raw/`, reconciled all 114
+register-vs-parts mass mismatches, entered flagship batteries (`Figure 03 2.3 kWh`, `Optimus 2.3 kWh`, `Atlas 1.3 kWh`),
+3 actuator architectures, brakes, and hands; **444 / 444** Phase 2 tests PASS, **53 / 53** `01_schemas.py` figures PASS
+`FigureTests v0.8.0` (`0` faults), untouched Phase 0 `200,000`-draw baseline archived in
+`scratch/phase_snapshots/phase0_200k_baseline.json`.
+
+---
+
 ## 2026-12-09
 
 ### V244. The research report's battery citations of the workbooks (read only)

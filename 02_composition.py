@@ -3094,8 +3094,10 @@ def remainders_below(d: Draws) -> np.ndarray:
     """In every draw, whether a remainder of the robot drawn (its frame, a weighed pack's housing, a joint's structure)
     is below zero (E21)."""
     below = np.zeros(d.n, dtype=bool)
+    present = set(d.part_blocks.columns)
     for column in d.remainders:
-        below |= d.part_blocks.column(column) < 0
+        if column in present:
+            below |= d.part_blocks.column(column) < 0
     for rows, values in d.structure_blocks.values():
         below[rows] |= values < 0
     return below
@@ -3105,9 +3107,13 @@ def below_zero(d: Draws) -> dict:
     """The share of each robot's draws where one of its remainders (a frame, a battery housing, a joint's structure)
     falls below zero: '<robot>: <part>' -> share."""
     out = {}
+    present = set(d.part_blocks.columns)
     for column in d.remainders:
-        col = d.part_blocks.robot_column(column)
-        out[column] = float((col < 0).mean()) if col.size else 0.0   # over its robot's draws
+        if column in present:
+            col = d.part_blocks.robot_column(column)
+            out[column] = float((col < 0).mean()) if col.size else 0.0   # over its robot's draws
+        else:
+            out[column] = 0.0
     for column, (rows, values) in d.structure_blocks.items():
         out[column] = float((values < 0).mean()) if values.size else 0.0
     return out
@@ -5352,6 +5358,8 @@ def write_part_by_part(category, d: Draws, a, c, inputs: Inputs, params: Params,
         out_dict = {e: c_arr[:, c_els.index(e)] for e in sens_targets if e in c_els}
         mm.write_sensitivity_summary(os.path.join(comp_folder, 'sensitivity_summary.csv'),
                                      d.robot_type, d.sensitivity_inputs, out_dict)
+        mm.write_mcse_convergence(os.path.join(comp_folder, 'mcse_convergence.csv'),
+                                  out_dict, positive_only=True, extra_cols={'Robot type': d.robot_type})
     if d.repaired_frames:
         print(f'  Robot type {d.robot_type}: coherent positive-frame simplex repaired {d.repaired_frames} tail draws '
               f'({100 * d.repaired_frames / max(d.n, 1):.2f} %; 0 negative frames).', flush=True)

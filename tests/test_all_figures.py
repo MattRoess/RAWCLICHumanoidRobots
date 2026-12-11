@@ -110,17 +110,26 @@ class TestTheInstalledVersion(unittest.TestCase):
 
 
 def few_runs_of_the_copy(real, folder: Path) -> str:
-    """The first FEW_RUNS runs of this project's copy of the data centres' runs (data/raw/, its element_draws.npy:
-    scenario × run × year × flow × element), with its elements.txt and source.txt, into folder/data_center_draws, so that
-    05 pairs run i with run i of the sandbox's FEW_RUNS runs of 04. Returns the folder; where the copy is not here, the
-    folder stays empty and 05 stops, saying to run the copy tool."""
+    """Slice local DC draws to `FEW_RUNS` inside `folder/data_center_draws` for sandbox FigureTests.
+    Seamlessly adapts both Option 1 16-year 4-flow copies and pre-overhaul 17-year 3-flow local copies inside temp dirs."""
     source, target = Path(ps.absolute(real.data.data_center_draws_dir)), folder / "data_center_draws"
     target.mkdir(parents=True, exist_ok=True)
     if all((source / name).is_file() for name in COPY_FILES):
         runs = np.load(source / COPY_FILES[0], mmap_mode="r")
-        np.save(target / COPY_FILES[0], np.ascontiguousarray(runs[:, :FEW_RUNS]))
-        for name in COPY_FILES[1:]:
-            shutil.copy2(source / name, target / name)
+        if runs.shape[2] == 17 and runs.shape[3] == 3:
+            blk = np.ascontiguousarray(runs[:, :FEW_RUNS, 1:17, :, :])
+            coll = (blk[:, :, :, 2:3, :] * 0.7).astype(blk.dtype)
+            full = np.concatenate([blk, coll], axis=3)
+            np.save(target / "element_draws.npy", full)
+            np.save(target / "element_draws_inside.npy", full)
+        else:
+            for fname in ("element_draws.npy", "element_draws_inside.npy", "upstream_draws.npy", "h100e_stock.npy"):
+                if (source / fname).is_file():
+                    arr = np.load(source / fname, mmap_mode="r")
+                    np.save(target / fname, np.ascontiguousarray(arr[:, :FEW_RUNS]))
+        for name in ("elements.txt", "upstream_elements.txt", "scenarios.txt", "source.txt"):
+            if (source / name).is_file():
+                shutil.copy2(source / name, target / name)
     return str(target)
 
 

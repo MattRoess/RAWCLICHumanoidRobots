@@ -871,14 +871,15 @@ def write_sensitivity_summary(
     inputs: dict[str, np.ndarray],
     outputs: dict[str, np.ndarray],
 ) -> None:
-    """Compute Spearman rho & PRCC for each output element against global/design inputs and write CSV."""
+    """Compute modern given-data GSA (Spearman, PRCC, Gamboa Rank-Sobol, Chatterjee xi, Borgonovo-OT W1,
+    Laplacian R2-HSIC, and Rank-Shapley) for each output element against global/design inputs and write CSV."""
     import csv
 
     rows = []
     for target_name, y in outputs.items():
         if not np.any(y > 0):
             continue
-        for rec in mc.spearman_prcc_sensitivity(inputs, y):
+        for rec in mc.modern_gsa_summary(inputs, y):
             rows.append({
                 'Robot type': robot_type,
                 'Target': target_name,
@@ -887,9 +888,69 @@ def write_sensitivity_summary(
                 'PRCC': f"{rec['prcc']:.4f}",
                 'Abs PRCC': f"{rec['abs_prcc']:.4f}",
                 'N valid': rec['n_valid'],
+                'Gamboa Rank-Sobol S1': f"{rec['gamboa_rank_sobol']:.4f}",
+                'Chatterjee xi': f"{rec['chatterjee_xi']:.4f}",
+                'Chatterjee p': f"{rec['chatterjee_p']:.4g}",
+                'Borgonovo-OT W1': f"{rec['borgonovo_ot_w1']:.4f}",
+                'Laplacian R2-HSIC': f"{rec['hsic_r2']:.4f}",
+                'Rank-Shapley': f"{rec['rank_shapley']:.4f}",
             })
+    fieldnames = [
+        'Robot type', 'Target', 'Parameter', 'Spearman rho', 'PRCC', 'Abs PRCC', 'N valid',
+        'Gamboa Rank-Sobol S1', 'Chatterjee xi', 'Chatterjee p',
+        'Borgonovo-OT W1', 'Laplacian R2-HSIC', 'Rank-Shapley',
+    ]
     with open(path, 'w', encoding='utf-8', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['Robot type', 'Target', 'Parameter', 'Spearman rho',
-                                                'PRCC', 'Abs PRCC', 'N valid'])
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def write_mcse_convergence(
+    path: str,
+    targets: dict[str, np.ndarray],
+    positive_only: bool = True,
+    extra_cols: dict[str, object] | None = None,
+) -> None:
+    """Export nonparametric Maritz–Jarrett quantile MCSE (`P2.5`, `P50`, `P97.5`) and split-half `W1/IQR` CSV."""
+    import csv
+
+    def _fmt(v: float) -> str:
+        return '' if (v is None or not np.isfinite(v)) else f'{v:.6g}'
+
+    extra = dict(extra_cols or {})
+    rows = []
+    for target_name, arr in targets.items():
+        res = mc.quantile_mcse(np.asarray(arr, dtype=np.float64), probs=(0.025, 0.5, 0.975), positive_only=positive_only)
+        q025 = res['quantiles'][0.025]
+        q50 = res['quantiles'][0.5]
+        q975 = res['quantiles'][0.975]
+        row = {
+            **extra,
+            'target': target_name,
+            'n_total': res['n_total'],
+            'n_used': res['n_used'],
+            'held_pct': f"{res['held_pct']:.2f}",
+            'p2_5': _fmt(q025['est']),
+            'p2_5_mcse': _fmt(q025['mcse']),
+            'p2_5_rel_mcse_pct': _fmt(q025['rel_mcse_pct']),
+            'p50': _fmt(q50['est']),
+            'p50_mcse': _fmt(q50['mcse']),
+            'p50_rel_mcse_pct': _fmt(q50['rel_mcse_pct']),
+            'p97_5': _fmt(q975['est']),
+            'p97_5_mcse': _fmt(q975['mcse']),
+            'p97_5_rel_mcse_pct': _fmt(q975['rel_mcse_pct']),
+            'split_half_w1_over_iqr': _fmt(res['split_half_w1_over_iqr']),
+        }
+        rows.append(row)
+    fieldnames = [
+        *extra.keys(), 'target', 'n_total', 'n_used', 'held_pct',
+        'p2_5', 'p2_5_mcse', 'p2_5_rel_mcse_pct',
+        'p50', 'p50_mcse', 'p50_rel_mcse_pct',
+        'p97_5', 'p97_5_mcse', 'p97_5_rel_mcse_pct',
+        'split_half_w1_over_iqr',
+    ]
+    with open(path, 'w', encoding='utf-8', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)

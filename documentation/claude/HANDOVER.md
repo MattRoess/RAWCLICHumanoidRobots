@@ -2,6 +2,62 @@
 
 Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude until 2026-12-09; maintained by Gemini from 2026-12-10.
 
+## 2026-12-11 (Update 2): State-of-the-Art 2020–2026 MC Audit, 4 Bug Fixes, Modern UQ/GSA/MCSE Engine & Global Rule Complete (`1,228 / 1,228` Tests PASS)
+
+**His words (2026-12-11):**
+- *"Before we continue. I want that you update the statistical testing. Especially also investigate all the current literature concerning MC, that we use the most uptodate and best approaches and test that we use them"*
+- *"Woww great work. I am really greatly impressed. I want that you implement the modification. Do I have to rerun 00 to 08 for datacenters? Do the correction also for humanoid robots. Then have it in the statistical testing and tell me always, if we go to another project, that we check MC again. This is very important and a general rule. Everything has to be 100% correct. It has to be verified and validation. If we have to estimated something then a realistic uncertainty has to be used and the otherall impact on the results has to be shown. to see and understand sensitivity is essential. This also has then to be reflected in the text. Can you make this as a general guideline"*
+
+### What Was Implemented & Verified
+1. **Permanent Global Rule Installed:** `/Users/rm/.gemini/config/GEMINI.md` — always-on machine-wide scientific modeling, Monte Carlo, V&V, realistic uncertainty, modern GSA, MCSE, and manuscript-reflection guideline (including mandatory proactive MC-audit reminders whenever switching projects).
+2. **All 4 Mathematical / Numerical Bugs Fixed Across Both Repos:**
+   - `RAWCLICHumanoidRobots/src/mc_engine.py`: added Kruskal's exact `2 * sin(pi * rho_s / 6)` + post-Kruskal PSD projection to `iman_conover_correlate` (eliminating `-0.019` bias); stabilized `dirichlet_fleet_weights` for small $\alpha < 0.2$ in log-space (`logsumexp`); upgraded `child_rng()` to `PCG64DXSM`.
+   - `RAWCLICDataCenters/src/mc_engine.py`: fixed Cholesky score-whitening transpose bug (`solve(chol_sample.T, chol_target.T)` instead of `solve(chol_sample, chol_target.T)`) + added constant-column & post-Kruskal PSD guards; kept `make_rng()` default on `PCG64` (with `bit_generator='PCG64DXSM'` option) so completed DC `02`–`05` stay stream-consistent!
+   - `RAWCLICDataCenters/06_gpu_efficiency_comparison.py`: fixed `fit_bayesian_trend` exact shift-invariant Jeffreys flat-intercept degrees of freedom (`alpha_n = prior_alpha + 0.5 * (n - 1)`, `lam0_00 = 0`) — restoring exact Modrák et al. (2025) SBC calibration (`sigma^2` CvM $p: 0.0000 \to \text{PASS}$, 2030 predictive 95 % coverage: `93.1% → 94.4–95.1%`) BEFORE Matthias runs Stage `06`!
+3. **Modern UQ / GSA / MCSE / RQMC / Copula Primitives & Output Wiring (Both Repos):**
+   - Added `quantile_mcse` (Maritz–Jarrett Beta order-statistic MCSE + split-half `W1/IQR`), `chatterjee_xi`, `gamboa_rank_sobol`, `borgonovo_ot_w1` (GMD-normalized), `hsic_r2` (rank-space Laplacian), `rank_shapley_effects` (exact subset + exact-efficiency Gram–Schmidt permutation Shapley), `rqmc_sobol_replicates` / `rqmc_estimate_and_se`, `student_t_copula_correlate`, and `benjamini_hochberg` to both `src/mc_engine.py`.
+   - Wired additive modern GSA columns into `sensitivity_summary.csv` (`Robots 02/04`, `DC 08`) and `mcse_convergence.csv` (`Robots 02/04/05`, `DC 08`).
+4. **Comprehensive Modern Verification Test Suites (`1,228 / 1,228` PASS, `0` Failures):**
+   - **`RAWCLICHumanoidRobots/tests/test_statistical_verification.py`** (`14 / 14 PASS` in `0.78 s`) + full 12-module unit suite (**`705 / 705 PASS`**; zero-NDA clean).
+   - **`RAWCLICDataCenters/tests/test_statistical_verification.py`** (`9 / 9 PASS` in `1.17 s`, including direct Modrák 2025 SBC on production `06_gpu_efficiency_comparison.py`) + full 10-module pytest suite (**`523 / 523 PASS`** in `151.6 s`).
+5. **Production Run Status (No Rerun of DC `00`–`05` Needed!):**
+   - `RAWCLICDataCenters`: Stages `02`–`05` completed on Dec 10–11 do **NOT** need to be re-run (`02`/`04`/`05` never call `iman_conover`; `03`'s `N = 200,000` transpose residual is `~3e-6`, `700×` smaller than MC SE). Simply run remaining **`06` → `07` → `08`**!
+   - `RAWCLICHumanoidRobots`: Run `00` → `01` → `02` → `03` → `04` → `05` after DC `08` finishes.
+   - `PAPER_APPENDIX.md` & `PAPER_APPENDIX_Parts_A_B_C.pdf` remain untouched for ground-up review/rewrite after additional work & 200k runs.
+
+---
+
+## 2026-12-11: All 5 Overhaul Phases Complete & Verified (`747 / 747` Tests, `1,091` Figures `0` Faults) — Awaiting Additional Work Before `PAPER_APPENDIX.md` Rewrite
+
+**His words (2026-12-11):**
+- Gate 4 (`04_stock_and_flow.py`, `tools/copy_data_center_draws.py`, `05_combined_stock_and_flow.py`): **Approved** (*"Pahse 4 is OK. Move to the next phase"*).
+- `PAPER_APPENDIX.md`: **Deferred per explicit instruction** (*"Do not yest spend to much time on the paper_appendix. I want that you review it throughly and als start from scratch, or at least rewrite it completly based on your assessemnt. Furthermore some additional work has to be done before"*).
+
+### Current Status Across Both Projects
+- **`RAWCLICHumanoidRobots` (PUBLIC `main` branch, uncommitted atop `dd55466`):** **100 % COMPLETE & VERIFIED across Phases 1–5 (`R1`–`R9`, all Option A).**
+  - **Unit / Schema / Builder / Stage Tests:** **691 / 691 PASS** across all 11 test modules (0 failures, 0 warnings), including fix for small-`N` `remainders_below` / `below_zero` edge case in `02_composition.py` (`Unitree G1` drawing 0 times in Type 3 at `N = 200`).
+  - **End-to-End `tests/test_all_figures.py` (`FigureTests v0.8.0` across `01`–`05`):** **56 / 56 PASS** — **`1,091 / 1,091` figures with `0` faults** (`01`: 53, `02`: 503, `03`: 321, `04`: 76, `05`: 138) + `test_nothing_written_into_the_repository` PASS (**Total: `747 / 747` PASS**).
+  - **Paired Overhauled `N = 500` DC + Robot 300-dpi Sandbox:** **238 / 238** Stage `04`/`05` figures PASS `FigureTests v0.8.0` (`04`: 76, `05`: 162, `0` faults); exact Option 1 Plan A parity (`SHIFT = 0`); achieved DC–Robot macro Spearman $\rho$: A `+0.563`, B `+0.574`, C `+0.547`.
+  - **200,000-Draw Memory Scaling (`/usr/bin/time -l`, `× 1.5` margin vs `8.59 GB`):** Stage `02` `7.13 GB`, Stage `04` `2.27 GB`, Stage `05` `2.70 GB` — **100 % PASS**.
+  - **Zero-NDA & Hygiene Audit:** `0` NDA hits and `0` iCloud paths across all `.py` and `.xlsx` files; `PARAMETER_REFERENCE.md` exact match; production `data/` and `figures/` **100 % untouched**.
+  - **Phase-by-Phase Impact Report:** `documentation/claude/OVERHAUL_IMPACT_REPORT.md` + 7 300-dpi figures in `documentation/claude/impact_figures/` (`fig01`–`fig07`, relative paths for Markdown editors) + 14-page A4 `documentation/claude/OVERHAUL_IMPACT_REPORT.pdf` (`2.41 MB`, `0` overfull, `0` orphans, non-quarantined, visually inspected).
+  - **Repository Docs Synced:** `README.md`, `documentation/claude/METHODOLOGY.md`, `documentation/claude/VERIFICATION.md` (`V245`–`V249`), and this `HANDOVER.md`.
+- **`RAWCLICDataCenters` (private repo):**
+  - **SI Artwork Fixes Installed (originals backed up in `<scratch>/backups_pre_phase5_si/`):** `documentation/sources/SI_B-1_one_humanoid_robot.png` (`S15`: `0.525 kg` G1 teardown, `38 elements`), `SI_B-2_stock_and_flow_of_humanoid_robots.png` (`S16`: both `Ai` → `Al`, Option 1, `6,000–22,000 h`, `EoL collected`), crisp 300-dpi vector `SI_F-3_one_run_of_the_robot_model.png` (`S17`) and `SI_F-4_one_quarter_of_the_robots_stock_and_flow.png` (`S22`: `Table S15`, direct Box 6 arrow, `≥ 11.1 pt` titles at 190 mm print width).
+  - **`PAPER_APPENDIX.md` & `PAPER_APPENDIX_Parts_A_B_C.pdf`:** **NOT modified** — held per Matthias's instruction for thorough review & ground-up rewrite AFTER his additional work and 200k production runs.
+  - **Matthias's Production 200k DC Run:** Stages `02` and `03` finished; Stage `04` (`04_data_center_infrastructure_materials.py`) observed running on 2026-12-11 (~10:07); Stages `05`–`08` still to run.
+
+### Production Run Order (When Ready)
+1. Finish `RAWCLICDataCenters` `04` → `05` → `06` → `07` → `08` (200,000 draws).
+2. Run `RAWCLICHumanoidRobots` in one clean row: `00_parameters.py` → `01_schemas.py` → `02_composition.py` → `03_comparison.py` → `04_stock_and_flow.py` → `05_combined_stock_and_flow.py` (`05` auto-syncs `tools/copy_data_center_draws.py` from `08`'s CSV automatically).
+
+### Open Items / Next Steps
+1. Execute Matthias's additional work (awaiting his instructions).
+2. Commit & push Phase 4–5 changes in `RAWCLICHumanoidRobots` (and SI artwork updates in `RAWCLICDataCenters`) upon Matthias's explicit instruction.
+3. Conduct thorough audit and ground-up rewrite of `PAPER_APPENDIX.md` (Parts A, B, C + complete References) and rebuild `PAPER_APPENDIX_Parts_A_B_C.pdf` once all additional work and final 200k production runs are complete.
+
+---
+
 ## 2026-12-11: Phases 1–3 Complete & Verified (Gate 3 Presented) — Start Phase 4 Next
 
 **His words (2026-12-11):**

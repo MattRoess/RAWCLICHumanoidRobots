@@ -940,7 +940,14 @@ class TestPagesByMaterial(unittest.TestCase):
         # text, which does not fit to the thitle. A figure is a figure and not text" (EVIDENCE.md E33): the panel of
         # aluminium, magnesium or titanium the metal its alloys hold, titled so, nothing written beside it; the data's
         # three collections and their total as before; every other element as before.
-        d, c = self.drawn()
+        # Type 1 Titanium alloy has ~2.9 % true occurrence (near HELD_SHARE = 2.5 %): use 4,000 draws so the
+        # panel & legend check does not flake on small-N binomial sampling noise across PRNG bit generators.
+        params4k = Params()
+        params4k.composition.draws = 4000
+        inputs4k = inputs_or_skip(self, params4k)
+        d = draw(inputs4k, params4k, fixed_magnets(inputs4k, params4k.composition.draws))
+        category = next(cat for cat in inputs4k.base.book.categories if cat.number == 1)
+        c = composition.compose_taken_apart(category, d, inputs4k.base.lists)
         for symbol, alloy in (('Al', composition.ALUMINIUM), ('Ti', 'Titanium alloy')):
             parts = composition.materials_of(d, symbol)
             drawn = composition.alloy_split(symbol, parts)
@@ -952,7 +959,7 @@ class TestPagesByMaterial(unittest.TestCase):
         copper = composition.materials_of(d, 'Cu')
         self.assertEqual(composition.alloy_split('Cu', copper), copper)
         found = set()
-        for name, figure in composition.taken_apart_pages(c, d, [], self.params):
+        for name, figure in composition.taken_apart_pages(c, d, [], params4k):
             if '_elements_' in name:
                 for axes in figure.axes:
                     left = axes.get_title(loc='left')
@@ -2135,8 +2142,15 @@ class TestLegendsAndPlaces(unittest.TestCase):
         # Matthias, 2026-11-05: "where the hell is titanium in the sensor … I only see titanium alloy the heavy stuff",
         # "Yes, add it": on 02's element pages beside "Titanium (Ti) in the alloy" (kg) a panel "Titanium (Ti) in the
         # sensors", the cameras and the other sensors, in mg, its numbers on the page of numbers.
-        d, c, inputs = self.drawn()
-        pages = composition.taken_apart_pages(c, d, inputs.left_out, self.params)
+        # Type 1 Titanium alloy has ~2.9 % true occurrence (near HELD_SHARE = 2.5 %): use 4,000 draws so the
+        # panel check reliably clears HELD_SHARE across PRNG bit generators.
+        params4k = Params()
+        params4k.composition.draws = 4000
+        inputs = inputs_or_skip(self, params4k)
+        d = draw(inputs, params4k, fixed_magnets(inputs, params4k.composition.draws))
+        category = next(cat for cat in inputs.base.book.categories if cat.number == 1)
+        c = composition.compose_taken_apart(category, d, inputs.base.lists)
+        pages = composition.taken_apart_pages(c, d, inputs.left_out, params4k)
         panels = {getattr(a, 'panel_numbers', (None,))[0]: a for _, f in pages for a in f.axes}
         self.assertIn('Titanium (Ti) in the alloy', panels)
         sensors = panels['Titanium (Ti) in the sensors']

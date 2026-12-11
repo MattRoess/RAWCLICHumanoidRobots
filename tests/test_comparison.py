@@ -225,7 +225,8 @@ class TestComparison(Compared):
         # A deliberate fault: robot type 3's taken_apart without its frame's copper; 03 stops, naming the element.
         path = self.table_path(3, 'parts_dir', 'taken_apart')
         draws = np.load(path)
-        columns = open(path[:-4] + '.txt', encoding='utf-8').read().splitlines()
+        with open(path[:-4] + '.txt', encoding='utf-8') as f_cols:
+            columns = f_cols.read().splitlines()
         wrong = draws.copy()
         wrong[:, columns.index('Frame and shell: Frame: Cu')] = 0
         np.save(path, wrong)
