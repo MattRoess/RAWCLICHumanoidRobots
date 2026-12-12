@@ -2,6 +2,16 @@
 
 Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude until 2026-12-09; maintained by Gemini from 2026-12-10.
 
+## 2026-12-12 (Early Morning): `≤ 15` Violin → Distribution Switch in `02_composition.py::sources_figure` Complete, Verified (`90 / 90` Figures `0` Faults, Zero-NDA Clean) & Pushed
+
+**His words (2026-12-12):** *"Greaat plots also update the humanoid robots according to 2 also 1"*
+
+- **Change:** Updated `02_composition.py` (`sources_figure`, `VIOLIN_FROM_ROWS = 16`, `_sources_distributions`, `_source_distribution_panel`) so every material source page with `≤ 15` part kinds renders as individual histogram + KDE distribution panels on each part's natural scale and unit (largest median top-left, solid median vertical line with value & bracketed held-share in headroom, dashed 95 % bounds, sized to stay `>= 18 px` on `1920 × 1080`), keeping compact log-axis horizontal violins for `≥ 16` part kinds. Updated `tests/test_parts_taken_apart.py` (`TestZeroNotInDistribution`, `TestDrawsBelowZero`) with full regression checks.
+- **Verification:** **`90 / 90` `sources/` figures across all 6 robot types PASS `FigureTests v0.8.0` (`0` faults)**; `TestReadable`, `TestZeroNotInDistribution`, and `TestDrawsBelowZero` PASS; representative PNGs (Types 2 & 5) visually inspected; zero-NDA clean; production `data/` and `figures/` **100 % untouched**.
+- **Next Step:** Run `RAWCLICDataCenters` `00` → `08` cleanly, then `RAWCLICHumanoidRobots` `00` → `05` cleanly (`200,000` draws), followed by post-run critical review and ground-up `PAPER_APPENDIX.md` rewrite.
+
+---
+
 ## 2026-12-11 (Update 2): State-of-the-Art 2020–2026 MC Audit, 4 Bug Fixes, Modern UQ/GSA/MCSE Engine & Global Rule Complete (`1,228 / 1,228` Tests PASS)
 
 **His words (2026-12-11):**

@@ -1502,30 +1502,36 @@ class TestZeroNotInDistribution(unittest.TestCase):
         for name, figure in composition.sources_pages(d):
             figure.canvas.draw()
             page = figure.bbox
-            axes = figure.axes[0]
-            for t in axes.texts:   # every number within the page
-                box = t.get_window_extent()
-                self.assertTrue(all(page.contains(*c) for c in box.get_points()), msg=f'{name}: {t.get_text()}')
-            at = {(round(t.get_position()[0], 3), round(t.get_position()[1], 2)): t.get_text() for t in axes.texts}
-            labels = [t.get_text() for t in axes.get_yticklabels()]
-            composition.plt.close(figure)
+            visible = [ax for ax in figure.axes if ax.axison]
+            for ax in visible:
+                for t in ax.texts:   # every number within the page
+                    box = t.get_window_extent()
+                    self.assertTrue(all(page.contains(*c) for c in box.get_points()), msg=f'{name}: {t.get_text()}')
             title = next(p for p in composition.material_panels(d) if composition.source_file(p[1], p[2]) == name)
             kinds = title[3]
             by_label = {composition.KINDS[k][0]: k for k in kinds}
+            # <= 15 part kinds render as individual distribution panels sorted largest median first
             medians = []
-            for row, label in enumerate(labels):
+            for ax in visible:
+                self.assertGreaterEqual(len(ax.patches), 3, msg=f'{name}: expected distribution histogram bars')
+                label = ax.panel_numbers[0]
                 kg = kinds[by_label[label]]
-                held = kg != 0
-                median_x, share_x = (round(x, 3) for x in composition.NUMBER_COLUMNS[:2])   # no mean since 2026-11-13
-                value = np.median(kg[held])
-                per, unit = composition.panel_unit(np.array([value]))
-                self.assertEqual(at[(median_x, row)], f'{composition.panel_number(value / per)}\u00a0{unit}',
-                                 msg=f'{name}, {label}')
-                self.assertEqual(at[(share_x, row)], composition.held_share(held.mean()))
-                medians.append(np.median(kg[held]))
-                if not held.all():
+                above = np.asarray(kg[kg > 0], dtype=float)
+                value = float(np.median(above))
+                per, unit = composition.panel_unit(above)
+                solid = [l for l in ax.lines if l.get_linestyle() == '-' and np.allclose(l.get_xdata(), l.get_xdata()[0])]
+                dashed = [l for l in ax.lines if l.get_linestyle() == '--' and np.allclose(l.get_xdata(), l.get_xdata()[0])]
+                self.assertEqual(len(solid), 1, msg=f'{name}, {label}')
+                self.assertEqual(len(dashed), 2, msg=f'{name}, {label}')
+                self.assertAlmostEqual(float(solid[0].get_xdata()[0]), value / per, places=6, msg=f'{name}, {label}')
+                share = above.size / kg.size
+                expected_held = share if share < 0.995 else 1.0
+                self.assertAlmostEqual(ax.panel_numbers[1], expected_held, places=6, msg=f'{name}, {label}')
+                medians.append(value)
+                if share < 0.995:
                     partly.append((name, label))
-            self.assertEqual(medians, sorted(medians), msg=name)   # the largest median on top, of the held draws
+            composition.plt.close(figure)
+            self.assertEqual(medians, sorted(medians, reverse=True), msg=name)   # largest median top-left
         self.assertIn((os.path.join(composition.SOURCES_FOLDER, 'Copper.png'), 'Wheeled base'), partly)
 
     def test_its_summary_over_the_draws_that_hold_it(self):
@@ -1637,21 +1643,41 @@ class TestDrawsBelowZero(unittest.TestCase):
 
     def test_where_a_material_sits_over_the_draws_above_0(self):
         figure = composition.sources_figure(composition.ALUMINIUM, self.kinds, self.d)
-        axes = figure.axes[0]
-        labels = [t.get_text() for t in axes.get_yticklabels()]
-        at = {(round(t.get_position()[0], 3), round(t.get_position()[1], 2)): t.get_text() for t in axes.texts}
+        visible = [ax for ax in figure.axes if ax.axison]
+        self.assertEqual(len(visible), 2)
+        # Largest median (self.second) top-left, smaller median with negative remainders (self.first) second
+        axes = visible[1]
         limits = axes.get_xlim()
+        panel_numbers = axes.panel_numbers
+        texts = [t.get_text() for t in axes.texts]
         composition.plt.close(figure)
         self.assertTrue(np.isfinite(limits).all())
-        row = labels.index(composition.KINDS[self.first][0])
-        self.assertEqual(row, 0)
+        self.assertEqual(panel_numbers[0], composition.KINDS[self.first][0])
         frame = self.kinds[self.first]
         above = frame[frame > 0]
         per, unit = composition.panel_unit(np.array([np.median(above)]))
-        self.assertEqual(at[(round(composition.NUMBER_COLUMNS[0], 3), row)],
-                         f'{composition.panel_number(np.median(above) / per)} {unit}')
-        self.assertEqual(at[(round(composition.NUMBER_COLUMNS[1], 3), row)],
-                         composition.held_share(above.size / frame.size))
+        self.assertAlmostEqual(panel_numbers[1], above.size / frame.size, places=6)
+        self.assertAlmostEqual(panel_numbers[2], float(np.median(above)) / per, places=6)
+        expected_txt = f'{composition.panel_number(np.median(above) / per)}\u00a0{unit} ({composition.share_text(above.size / frame.size)})'
+        self.assertIn(expected_txt, texts)
+
+    def test_sources_figure_uses_distributions_up_to_15_and_violins_from_16(self):
+        rng = np.random.default_rng(19)
+        d = types.SimpleNamespace(robot_type=2, register=['1 Robot'], listed=1, n=200)
+        # 1) <= 15 (test 3 kinds): distribution panels, no log violin axis
+        small = {k: rng.lognormal(0.5 + 0.2 * i, 0.3, 200) for i, k in enumerate(list(composition.KINDS)[:3])}
+        fig_s = composition.sources_figure(composition.COPPER, small, d)
+        vis_s = [ax for ax in fig_s.axes if ax.axison]
+        self.assertEqual(len(vis_s), 3)
+        self.assertTrue(all(len(ax.patches) >= 3 for ax in vis_s))
+        composition.plt.close(fig_s)
+        # 2) >= 16: falls back to compact log-axis horizontal violins
+        many = {f'extra_{i}': rng.lognormal(0.2 * i, 0.3, 200) for i in range(16)}
+        with unittest.mock.patch.dict(composition.KINDS, {f'extra_{i}': (f'Part {i}',) for i in range(16)}):
+            fig_m = composition.sources_figure(composition.COPPER, many, d)
+            self.assertEqual(len(fig_m.axes), 1)
+            self.assertIn('logarithmic', fig_m.axes[0].get_xlabel())
+            composition.plt.close(fig_m)
 
     def test_the_linear_panels_draw_with_them(self):
         for draw_panel in (lambda a: composition.element_panel(a, self.kinds[self.first], 'Aluminium', True),

@@ -4825,6 +4825,7 @@ ROW_GAP, LINE_HEIGHT, TABLE_TOP, TABLE_BOTTOM = 0.02, 0.036, 0.815, 0.03
 SOURCES_OF = (COPPER, MAGNETS, 'Steel', 'Stainless steel', 'Electrical steel', ALUMINIUM)
 SOURCES_FOLDER = 'sources'   # within `output.parts_figures_dir`
 VIOLIN = '#4477AA'           # Paul Tol's bright blue, as published (the bars of the pages)
+VIOLIN_FROM_ROWS = 16        # <= 15 part kinds: distribution panels (Matthias, 2026-12-12); >= 16: log violins
 
 
 def grade_words(material: str, grade) -> str:
@@ -4989,18 +4990,123 @@ def log_mass(log_kg: float, _pos=None) -> str:
     return f'{panel_number(kg / per)} {unit}'
 
 
+def _source_distribution_panel(axes, full_kg: np.ndarray, pos_kg: np.ndarray, title: str, first_in_row: bool,
+                               compact_y: bool = False) -> None:
+    """One part-kind distribution panel inside a <= 15 sources figure: histogram of the draws > 0 on its own natural
+    scale and unit, smooth KDE outline (linear scale), solid vertical median line, dashed 95 % bounds, and the median
+    value (plus held share in brackets when < 99.5 %) cleanly in the top headroom."""
+    share = float(pos_kg.size / full_kg.size) if full_kg.size else 0.0
+    held_in = share if share < 0.995 else 1.0
+    pos_f = np.asarray(pos_kg, dtype=float)
+    per, unit = panel_unit(pos_f)
+    values = pos_f / per
+    axes.set_title(textwrap.fill(title, FIGURE_TITLE_WIDTH, break_on_hyphens=False), fontsize=APART_TITLE, loc='left')
+    end = axis_end(values)
+    is_log = logarithmic(values, end)
+    if is_log:
+        axes.set_xscale('log')
+        edges = np.geomspace(float(values.min()), end, APART_BINS + 1)
+    else:
+        edges = np.histogram_bin_edges(values[values <= end], bins=APART_BINS, range=(float(values.min()), end))
+    counts, edges = np.histogram(values[values <= end], bins=edges)
+    shares = counts / float(values.size)
+    axes.bar(edges[:-1], shares, width=np.diff(edges), align='edge', color=APART_BAR, edgecolor='none')
+    centre_lines(axes, values, held_in, end, unit, title)
+    peak = float(shares.max()) if shares.size else 1.0
+    if not is_log and values.size >= 10 and float(np.std(values)) > 0:
+        try:
+            from scipy.stats import gaussian_kde
+            shown_v = values[values <= end]
+            if shown_v.size >= 10 and float(np.std(shown_v)) > 0:
+                kde = gaussian_kde(shown_v)
+                grid = np.linspace(float(edges[0]), float(edges[-1]), 160)
+                kde_y = kde(grid) * float(np.median(np.diff(edges))) * (shown_v.size / float(values.size))
+                axes.plot(grid, kde_y, color=APART_INK, linewidth=1.2, alpha=0.85, zorder=3)
+                peak = max(peak, float(np.max(kde_y)))
+        except Exception:
+            pass
+    if peak > 0:
+        axes.set_ylim(0.0, peak * 1.40)
+    median = float(np.median(values))
+    if is_log:
+        lo_x, hi_x = np.log10(float(edges[0])), np.log10(float(edges[-1]))
+        near_right = (hi_x > lo_x) and ((np.log10(median) - lo_x) > 0.60 * (hi_x - lo_x))
+    else:
+        lo_x, hi_x = float(edges[0]), float(edges[-1])
+        near_right = (hi_x > lo_x) and ((median - lo_x) > 0.60 * (hi_x - lo_x))
+    share_tag = f' ({share_text(held_in)})' if held_in < 1.0 else ''
+    label_txt = f'{panel_number(median)}\u00a0{unit}{share_tag}'
+    axes.annotate(label_txt, xy=(median, 0.93), xycoords=axes.get_xaxis_transform(),
+                  xytext=(-4 if near_right else 4, 0), textcoords='offset points',
+                  ha='right' if near_right else 'left', va='top', fontsize=APART_TEXT, color=APART_INK,
+                  bbox=dict(facecolor='white', edgecolor='none', alpha=0.85, pad=1))
+    panel_axes(axes, unit, first_in_row)
+    axes.set_title('', pad=TITLE_PAD + 3.0)
+    if compact_y:
+        axes.yaxis.set_major_locator(plt.MaxNLocator(2))
+
+
+def _sources_distributions(title: str, holding: dict, kinds: dict, d: Draws):
+    """Multi-panel distribution figure for 1 to VIOLIN_FROM_ROWS - 1 (<= 15) part kinds: one histogram + KDE panel per
+    varying part kind on its own natural scale and unit, largest median top-left; constant kinds reported in the foot.
+    Sized so every text stays >= 18 px when fit to a 1920x1080 screen (TestReadable)."""
+    varying = [k for k in holding if float(holding[k].max()) > float(holding[k].min())]
+    constant = [k for k in holding if k not in varying]
+    if not varying:
+        return None                             # one number is not a figure; the numbers are in the tables
+    order = sorted(varying, key=lambda k: float(np.median(holding[k])), reverse=True)
+    n_panels = len(order)
+    ncols = 1 if n_panels == 1 else (2 if n_panels in (2, 4) else (4 if n_panels >= 13 else 3))
+    nrows = int(np.ceil(n_panels / ncols))
+    fig_w = 12.0 if ncols == 1 else 16.0
+    fig_h = {1: 6.2, 2: 8.4, 3: 9.8, 4: 11.5}.get(nrows, 11.5)
+    figure, axes_grid = plt.subplots(nrows, ncols, figsize=(fig_w, fig_h), squeeze=False)
+    for i, kind in enumerate(order):
+        _source_distribution_panel(axes_grid[i // ncols, i % ncols], kinds[kind], holding[kind],
+                                   KINDS[kind][0] if kind in KINDS else str(kind), first_in_row=(i % ncols == 0),
+                                   compact_y=(nrows >= 4))
+    for spare in axes_grid.flatten()[n_panels:]:
+        spare.axis('off')
+    words = title[0].lower() + title[1:] if title.split()[0][1:].islower() else title
+    heading = f"{lead(d)}: where its {words} {'sit' if words.endswith('magnets') else 'sits'}"
+    title_y = 1.0 - 0.14 / fig_h
+    legend_y = title_y - 0.48 / fig_h
+    top_rect = legend_y - 0.36 / fig_h
+    const_parts = []
+    for kind in constant:
+        v = float(holding[kind][0])
+        per, unit = panel_unit(np.array([v]))
+        sh = float(holding[kind].size / kinds[kind].size)
+        how = 'in every run' if sh >= 0.995 else f'in {share_text(sh)} of the runs'
+        kname = KINDS[kind][0] if kind in KINDS else str(kind)
+        const_parts.append(f'{kname}: {panel_number(v / per)}\u00a0{unit} {how}')
+    foot = foot_text([
+        'Each panel on its own scale and unit over the runs that hold it; a bracketed share shows how many runs hold it',
+        '; '.join(const_parts),
+    ], 82 if ncols == 1 else 112)
+    n_foot_lines = foot.count('\n') + 1
+    bottom_rect = (0.24 + 0.28 * n_foot_lines) / fig_h
+    figure.suptitle(textwrap.fill(heading, 68 if ncols == 1 else 96), fontsize=APART_HEADING, y=title_y, va='top')
+    figure.legend(handles=distribution_handles(d.n), loc='upper center', bbox_to_anchor=(0.5, legend_y), ncol=2,
+                  frameon=False, fontsize=APART_TEXT)
+    figure.tight_layout(rect=(0.01, bottom_rect, 0.99, top_rect), h_pad=PANEL_GAP, w_pad=2.5)
+    figure.text(0.5, 0.10 / fig_h, foot, ha='center', va='bottom', fontsize=APART_TEXT, color='#555555')
+    return figure
+
+
 def sources_figure(title: str, kinds: dict, d: Draws):
-    """Where one material sits in a robot type, as RAWCLICDataCenters' "where the copper comes from": one row per kind
-    of part holding it (in at least 2.5 % of the draws), the largest median on top; each over the draws in which the
-    kind of part holds it, those above 0 (Matthias, 2026-11-01: "It can not be that median is 0. If a value is 0 then it
-    is NOT part of the distribution"; CLAUDE.md §7; a draw below zero has no place on a logarithmic axis): the violin
-    of its kg on a logarithmic axis, the median a filled dot, the 95 % interval a line (their samples in the page's
-    legend; no mean since 2026-11-13: "Not mean, but median"), and at the right the median and in what share of the
-    runs the kind of part holds it, as the overview's rows (ridge_panel)."""
+    """Where one material sits in a robot type, as RAWCLICDataCenters' "where the copper comes from": part kinds held
+    in at least 2.5 % of the draws (those above 0, CLAUDE.md §7). When 15 or fewer part kinds hold it
+    (len(holding) < VIOLIN_FROM_ROWS), drawn as individual distribution panels (_sources_distributions, largest median
+    top-left); when 16 or more, drawn as compact horizontal violins on a logarithmic mass axis, largest median on top."""
     # The draws that hold it, those above 0: a logarithmic axis has no place for a draw below zero (a remainder below
     # zero, a fault the run log and the summary report: type 1's frame aluminium in 72 of 200,000 draws stopped his run
     # of 2026-11-01 when these pages took the draws not 0); the notes page says so.
     holding = {k: kinds[k][kinds[k] > 0] for k in kinds if held(kinds[k])}
+    if not holding:
+        return None
+    if len(holding) < VIOLIN_FROM_ROWS:
+        return _sources_distributions(title, holding, kinds, d)
     shown = sorted(holding, key=lambda k: float(np.median(holding[k])))
     figure = plt.figure(figsize=APART_PAGE)
     axes = figure.add_axes((0.22, 0.12, SOURCES_WIDTH, 0.76))
@@ -5062,7 +5168,9 @@ def sources_pages(d: Draws) -> list:
     out = []
     for _, material, detail, kinds in panels:
         if material in SOURCES_OF and (material in single or (detail is None) == (material == MAGNETS)):
-            out.append((source_file(material, detail), sources_figure(source_words(material, detail), kinds, d)))
+            fig = sources_figure(source_words(material, detail), kinds, d)
+            if fig is not None:
+                out.append((source_file(material, detail), fig))
     return out
 
 
