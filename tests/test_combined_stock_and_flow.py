@@ -130,16 +130,17 @@ class TestTheCopy(unittest.TestCase):
     """tools/copy_data_center_draws.py: strict D2/D3 regex separation, 64 KB seek, scenario subsets, NaN guard."""
 
     def write_csv(self, path: str, scenarios=('A', 'C'), rows_left_out=(), row_twice=None,
-                  nan_cell=None, extra_wide_pad: int = 0) -> None:
+                  nan_cell=None, extra_wide_pad: int = 0, upstream_flows=None) -> None:
         inside_els = ['Cu', 'Al', 'Ga', 'Si_11N', 'C_graphite']
         campus_els = ['Cu']
         upstream_els = ['Ga', 'Si_11N']
+        up_flows = T.UPSTREAM_FLOWS if upstream_flows is None else upstream_flows
         header = (['scenario', 'draw', 'year', 'h100e_stock', 'twh']
                   + [f'pad_{i}' for i in range(extra_wide_pad)]
                   + [f'{e}_kg_{f}' for e in inside_els for f in T.FLOWS]
                   + [f'{e}_kg_campus_power_{f}' for e in campus_els for f in T.FLOWS]
                   + [f'{e}_kg_total_with_campus_{f}' for e in campus_els for f in T.FLOWS]
-                  + [f'{e}_upstream_kg_{f}' for e in upstream_els for f in T.UPSTREAM_FLOWS])
+                  + [f'{e}_upstream_kg_{f}' for e in upstream_els for f in up_flows])
         with open(path, 'w', encoding='utf-8') as fh:
             fh.write(','.join(header) + '\n')
             for s_i, scen in enumerate(scenarios):
@@ -196,6 +197,21 @@ class TestTheCopy(unittest.TestCase):
             np.testing.assert_allclose(tot[:, :, :, :, 0] - ins[:, :, :, :, 0], 50.0, atol=1e-4)
             np.testing.assert_allclose(tot[:, :, :, :, 1], ins[:, :, :, :, 1], atol=1e-4)
             self.assertTrue(T.source_matches(src, out_dir))
+
+    def test_option_a_dc08_inflow_only_upstream_columns_copy_cleanly(self):
+        """Option A P0-5 DC 08 emits only `<El>_upstream_kg_in` (no `_stock` or `_out`): copy() must accept it and
+        zero-fill the omitted upstream flow slices cleanly."""
+        with tempfile.TemporaryDirectory() as folder:
+            src = os.path.join(folder, 'stock_flow_draws.csv')
+            self.write_csv(src, scenarios=('A', 'B', 'C'), upstream_flows=('in',))
+            out_dir = os.path.join(folder, 'copy')
+            T.copy(src, out_dir)
+            up = np.load(os.path.join(out_dir, T.UPSTREAM_DRAWS_FILE))
+            self.assertEqual(up.shape, (3, 4, 16, 3, 2))
+            self.assertTrue((up[:, :, :, 0, :] > 0).all())
+            np.testing.assert_array_equal(up[:, :, :, 1:, :], 0.0)
+            with open(os.path.join(out_dir, T.SOURCE_FILE), encoding='utf-8') as fh:
+                self.assertIn('upstream_flows: in', fh.read())
 
     def test_missing_duplicate_or_nan_row_stops_it(self):
         for kwargs in (

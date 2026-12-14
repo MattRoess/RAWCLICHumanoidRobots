@@ -1841,11 +1841,20 @@ def type_parts(files: dict, register: list | None, robot_type: int) -> PartsTake
     elements = list({(e[1], e[2]): e for a in holding.values() for e in a.elements}.values())
     constants = {name: a.constants[name] for a in holding.values() for name in a.robots if name in names}
     constants[ALL_ROBOTS] = first.constants.get(ALL_ROBOTS, {})
+    seen_share_items = {s.item for s in first.shares}
+    shares = list(first.shares)
+    for a in holding.values():
+        if a is first:
+            continue
+        for s in a.shares:
+            if s.item not in seen_share_items:
+                shares.append(s)
+        seen_share_items |= {s.item for s in a.shares}
     return PartsTakenApart(
         robots={n: r for a in holding.values() for n, r in a.robots.items() if n in names},
         joints=[j for a in holding.values() for j in keep(a.joints)], grades=first.grades,
         joint_parts=first.joint_parts, parts=[p for a in holding.values() for p in keep(a.parts)],
-        shares=first.shares, boards=[b for a in holding.values() for b in keep(a.boards)],
+        shares=shares, boards=[b for a in holding.values() for b in keep(a.boards)],
         sensors=[x for a in holding.values() for x in keep(a.sensors)], elements=elements, constants=constants,
         sources={c: s for a in holding.values() for c, s in a.sources.items()}, faults=[], source=first.source,
         origin={n: a for a in holding.values() for n in a.robots if n in names})

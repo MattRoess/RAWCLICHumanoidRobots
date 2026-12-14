@@ -154,7 +154,13 @@ def copy(source: str, folder: str) -> str:
     inside_cols = [f'{e}_kg_{f}' for f in FLOWS for e in elements]
     total_cols = [f'{e}_kg_total_with_campus_{f}' if e in campus_elements else f'{e}_kg_{f}'
                   for f in FLOWS for e in elements]
-    upstream_cols = [f'{e}_upstream_kg_{f}' for f in UPSTREAM_FLOWS for e in upstream_elements]
+    # Support both Option A P0-5 DC 08 (`UPSTREAM_FLOWS = ('in',)`) and legacy 3-flow (`in, stock, out`) CSVs:
+    # require only the upstream flows actually emitted in the CSV header, zero-filling any omitted flow slices.
+    present_up_flows = tuple(
+        f for f in UPSTREAM_FLOWS
+        if any(f'{e}_upstream_kg_{f}' in header for e in upstream_elements)
+    ) if upstream_elements else ()
+    upstream_cols = [f'{e}_upstream_kg_{f}' for f in present_up_flows for e in upstream_elements]
     has_h100e = 'h100e_stock' in header
 
     needed = list(dict.fromkeys(['scenario', 'draw', 'year']
@@ -216,11 +222,17 @@ def copy(source: str, folder: str) -> str:
             out_inside[s_idx, d_idx, y_idx] = val_inside
             out_total[s_idx, d_idx, y_idx] = val_total
 
-            if out_up is not None:
-                val_up = chunk[upstream_cols].to_numpy(dtype=np.float32).reshape(
-                    len(chunk), len(UPSTREAM_FLOWS), len(upstream_elements))
-                if np.isnan(val_up).any():
+            if out_up is not None and present_up_flows:
+                val_up_present = chunk[upstream_cols].to_numpy(dtype=np.float32).reshape(
+                    len(chunk), len(present_up_flows), len(upstream_elements))
+                if np.isnan(val_up_present).any():
                     raise ValueError(f'{source}: NaN found in D3 upstream flows for Option 1 years {FIRST} to {LAST}.')
+                if present_up_flows == UPSTREAM_FLOWS:
+                    val_up = val_up_present
+                else:
+                    val_up = np.zeros((len(chunk), len(UPSTREAM_FLOWS), len(upstream_elements)), dtype=np.float32)
+                    for src_i, f_name in enumerate(present_up_flows):
+                        val_up[:, UPSTREAM_FLOWS.index(f_name), :] = val_up_present[:, src_i, :]
                 out_up[s_idx, d_idx, y_idx] = val_up
 
             if out_h100e is not None:
@@ -251,6 +263,15 @@ def copy(source: str, folder: str) -> str:
     if upstream_elements:
         with open(os.path.join(folder, UPSTREAM_ELEMENTS_FILE), 'w', encoding='utf-8') as fh:
             fh.write('\n'.join(upstream_elements) + '\n')
+    else:
+        for stale in (UPSTREAM_DRAWS_FILE, UPSTREAM_ELEMENTS_FILE):
+            stale_path = os.path.join(folder, stale)
+            if os.path.exists(stale_path):
+                os.remove(stale_path)
+    if not has_h100e:
+        stale_h100 = os.path.join(folder, H100E_FILE)
+        if os.path.exists(stale_h100):
+            os.remove(stale_h100)
 
     status = os.stat(source)
     with open(source_meta, 'w', encoding='utf-8') as fh:
@@ -265,6 +286,7 @@ def copy(source: str, folder: str) -> str:
         fh.write(f'flows: {", ".join(FLOWS)}\n')
         fh.write(f'campus_power_elements: {", ".join(campus_elements) if campus_elements else "none"}\n')
         fh.write(f'upstream_elements: {", ".join(upstream_elements) if upstream_elements else "none"}\n')
+        fh.write(f'upstream_flows: {", ".join(present_up_flows) if present_up_flows else "none"}\n')
         fh.write(f'h100e_stock: {"yes" if has_h100e else "no"}\n')
         fh.write(f'axes of {DRAWS_FILE}: scenario × draw × year × flow × element (headline total-with-campus), kg\n')
         fh.write(f'axes of {INSIDE_DRAWS_FILE}: scenario × draw × year × flow × element (inside-the-fence), kg\n')

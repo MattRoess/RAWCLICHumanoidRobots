@@ -466,7 +466,7 @@ def combine(params: Params, inp: dict, folder: str, figures: str) -> dict:
                     for key, col in zip(STATISTICS, r_up_st):
                         stats_up[(s, ROBOTS, f)][key][y] = col
                     c_up = np.zeros((n, e_up), dtype=np.float64)
-                    if centres_up is not None and at_cu:
+                    if centres_up is not None and at_cu and k_f < centres_up.shape[3]:
                         c_up[:, at_cu] = np.asarray(centres_up[s_idx, :, y, k_f, :], dtype=np.float64)[perm][:, from_cu]
                     t_up = c_up + r_up
                     files_up[(s, f)][:, y] = t_up

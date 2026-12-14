@@ -180,11 +180,14 @@ class DataParams:
         metadata={'doc': 'Local copy of USGS Mineral Commodity Summaries 2026 CSV (data/raw/).'})
 
     # The AI data centres of RAWCLICDataCenters' 08 (EVIDENCE.md E52). tools/copy_data_center_draws.py (and 05's
-    # automatic freshness sync) copies the element draws of 08's run from its local checkout into data_center_draws_dir,
-    # which 05 reads. SAFE TO CHANGE: the source only if 08's local checkout moves.
+    # automatic freshness sync) copies the element draws of 08's run from the sibling checkout into
+    # data_center_draws_dir, which 05 reads. Resolved dynamically relative to ROOT so it works identically on every
+    # machine (iCloud Drive or local GitHub folder). SAFE TO CHANGE: the source only if 08's local checkout moves.
     data_center_stock_and_flow_source: str = field(
-        default=('/Users/rm/Documents/GitHub/'
-                 'RAWCLICDataCenters/data/data_center_stock_and_flow/stock_flow_draws.csv'),
+        default=os.path.join(
+            os.path.dirname(ROOT), 'RAWCLICDataCenters', 'data',
+            'data_center_stock_and_flow', 'stock_flow_draws.csv',
+        ),
         metadata={'doc': "RAWCLICDataCenters' 08 draws (stock_flow_draws.csv): copied into data_center_draws_dir by "
                          'tools/copy_data_center_draws.py / 05 auto-sync.'})
     data_center_draws_dir: str = field(

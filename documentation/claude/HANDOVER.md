@@ -2,6 +2,24 @@
 
 Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude until 2026-12-09; maintained by Gemini from 2026-12-10.
 
+## 2026-12-14: Pre-Run Crash-Safety Hardening for Unattended `200,000`-Draw Run (`00`–`05`) Complete, Verified & Pushed
+
+**His words (2026-12-14):** *"can you make humanod robots safe. I do not want a crash, when I am gone. I want to have it run until wednesday"*; *"Wahts about commit and push and before handover"*; *"You are responsible to run everything so we have all data until wednesday"*
+
+- **Safety Fixes (5 files, zero-NDA, zero model/draw drift):**
+  1. `src/params_schema.py`: resolved `data.data_center_stock_and_flow_source` dynamically relative to `os.path.dirname(ROOT)` (sibling `RAWCLICDataCenters/data/data_center_stock_and_flow/stock_flow_draws.csv`) instead of hardcoded `/Users/rm/Documents/GitHub/...`, so `05` auto-sync works identically on both iCloud Drive and local GitHub checkouts.
+  2. `tools/copy_data_center_draws.py`: updated `copy()` to accept Option A P0-5 DC `08` inflow-only D3 upstream columns (`*_upstream_kg_in`, zero-filling omitted `_stock`/`_out` slices) alongside legacy 3-flow CSVs, preventing `ValueError: missing column(s) ..._upstream_kg_stock, ..._upstream_kg_out`; also clears stale optional `.npy` files if absent and records `upstream_flows` in `source.txt`.
+  3. `05_combined_stock_and_flow.py`: added bounds guard `k_f < centres_up.shape[3]` on Layer 3 upstream indexing.
+  4. `01_schemas.py`: `type_parts()` now unions `shares` across all contributing parts files instead of keeping only `first.shares`.
+  5. `tests/test_combined_stock_and_flow.py`: added regression test `test_option_a_dc08_inflow_only_upstream_columns_copy_cleanly`.
+- **Verification (isolated `/tmp` sandbox, production `data/` & `figures/` untouched):**
+  - `02_composition.py` 200k RAM check on 34.4 GB Mac: **`7.13 GB` peak vs `17.18 GB` budget → PASS**; free disk **`149 GiB`**.
+  - End-to-end isolated `/tmp` dry-run (`01` → `02` → `03` → `04`, `200` draws, real workbooks): **`0` faults, `0` negative frames, exit `0`**.
+  - End-to-end isolated `/tmp` verification of `05` (`auto_sync=True`) against exact 290-column Option A P0-5 DC `08` schema (`A/B/C`, 36 inside, 15 campus, 6 inflow-only D3 upstream, `h100e_stock ~ 1e12`): **auto-synced & completed cleanly, exit `0`**.
+- **Next Step:** Execute full `200,000`-draw production pipeline sequentially (`RAWCLICDataCenters` `04` → `08`, then `RAWCLICHumanoidRobots` `00` → `05`) before Wednesday, followed by the PhD/PostDoc/Professor-level critical review and ground-up `PAPER_APPENDIX.md` rewrite.
+
+---
+
 ## 2026-12-12 (Early Morning): `≤ 15` Violin → Distribution Switch in `02_composition.py::sources_figure` Complete, Verified (`90 / 90` Figures `0` Faults, Zero-NDA Clean) & Pushed
 
 **His words (2026-12-12):** *"Greaat plots also update the humanoid robots according to 2 also 1"*
