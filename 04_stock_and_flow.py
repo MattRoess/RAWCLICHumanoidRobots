@@ -1276,12 +1276,21 @@ def log_panel(axes, series: list, word: str, tick_label=decade_label) -> bool:
                     written.add(text)
     axes.set_xlim(FIRST, LAST)
     axes.xaxis.set_major_locator(ticker.MultipleLocator(5))
+    axes.xaxis.set_minor_locator(ticker.MultipleLocator(1))
     axes.set_yscale('log')
     axes.set_ylim(bottom=foot)
     axes.yaxis.set_major_locator(ticker.LogLocator(base=10))
     axes.yaxis.set_major_formatter(ticker.FuncFormatter(tick_label))
     axes.yaxis.set_minor_formatter(ticker.NullFormatter())
     axes.set_ylabel(word)
+    axes.grid(False)
+    axes.spines['top'].set_visible(False)
+    axes.spines['right'].set_visible(False)
+    for side in ('left', 'bottom'):
+        axes.spines[side].set_color('#333333')
+        axes.spines[side].set_linewidth(0.85)
+    axes.tick_params(axis='both', which='major', direction='out', length=4.2, width=0.85, color='#333333')
+    axes.tick_params(axis='both', which='minor', direction='out', length=2.2, width=0.55, color='#555555')
     return True
 
 
@@ -1293,8 +1302,17 @@ def share_panel(axes, series: list, word: str) -> None:
         axes.fill_between(years, stats['p25'], stats['p75'], alpha=0.3, color=colour, linewidth=0)
     axes.set_xlim(FIRST, LAST)
     axes.xaxis.set_major_locator(ticker.MultipleLocator(5))
+    axes.xaxis.set_minor_locator(ticker.MultipleLocator(1))
     axes.set_ylim(bottom=0)
     axes.set_ylabel(word)
+    axes.grid(False)
+    axes.spines['top'].set_visible(False)
+    axes.spines['right'].set_visible(False)
+    for side in ('left', 'bottom'):
+        axes.spines[side].set_color('#333333')
+        axes.spines[side].set_linewidth(0.85)
+    axes.tick_params(axis='both', which='major', direction='out', length=4.2, width=0.85, color='#333333')
+    axes.tick_params(axis='both', which='minor', direction='out', length=2.2, width=0.55, color='#555555')
 
 
 def world_reference(axes, value: tuple | None, name: str, per_year: bool) -> None:
@@ -1618,7 +1636,8 @@ def robots_in_use_page(files: dict, draws: int, folder: str, dpi: int) -> list:
         axes.xaxis.set_major_locator(plt.MaxNLocator(5))
         axes.xaxis.set_major_formatter(plt.FuncFormatter(composition.panel_number))
         axes.set_xlabel(f'robots in use ({words})')
-        axes.grid(axis='x', alpha=0.3)
+        axes.grid(False)
+        axes.tick_params(direction='out', length=4.0, width=0.8)
         for side in ('top', 'right'):
             axes.spines[side].set_visible(False)
         if totals.max() - totals.min() <= 1e-6 * max(totals.max(), 1.0):
@@ -1686,31 +1705,31 @@ def element_panel(axes, groups: dict, title: str, share_label: bool, colours: di
         except Exception:
             pass
 
-    axes.axvline(median, **composition.MEDIAN_MARK)
+    axes.axvline(median, ymax=0.84, **composition.MEDIAN_MARK)
     for bound in (low, high):
-        axes.axvline(bound, **composition.BOUND_MARK)
-    y_top = max(float(bottom.max()) * 1.18, 1e-4)
+        axes.axvline(bound, ymax=0.80, **composition.BOUND_MARK)
+    y_top = max(float(bottom.max()) * 1.28, 1e-4)
     axes.set_ylim(0.0, y_top)
 
-    # Place median readout on the roomier side of the median line so it never clips outside the right frame
+    # Place median readout in the clean headroom above the bars and vertical marks (>= 7 pt below title, never hits 95 % dashed line)
     x0, x1 = axes.get_xlim()
     on_right = (median - x0) <= 0.60 * max(x1 - x0, 1e-12)
-    axes.text(median, 0.93, (f' {composition.panel_number(median)}\u00a0{unit}' if on_right
+    axes.text(median, 0.94, (f' {composition.panel_number(median)}\u00a0{unit}' if on_right
                              else f'{composition.panel_number(median)}\u00a0{unit} '),
               transform=axes.get_xaxis_transform(), ha='left' if on_right else 'right', va='top',
-              fontsize=8.5, color='#222222',
-              bbox=dict(facecolor='white', edgecolor='none', alpha=0.82, pad=0.8))
+              fontsize=8.5, color='#222222', zorder=6,
+              bbox=dict(facecolor='white', edgecolor='none', alpha=0.92, pad=0.6))
 
     axes.xaxis.set_major_locator(plt.MaxNLocator(3))
     axes.xaxis.set_major_formatter(plt.FuncFormatter(composition.panel_number))
     axes.yaxis.set_major_locator(plt.MaxNLocator(3))
     axes.yaxis.set_major_formatter(plt.FuncFormatter(composition.panel_number))
-    axes.tick_params(labelsize=9.0)
+    axes.tick_params(labelsize=9.0, direction='out', length=4.0, width=0.8)
     axes.tick_params(axis='x', pad=7.0)
     axes.set_xlabel(f'mass ({unit})', fontsize=9.0)
     if share_label:
         axes.set_ylabel('share of the runs', fontsize=9.0)
-    axes.grid(axis='x', alpha=0.25)
+    axes.grid(False)
     for side in ('top', 'right'):
         axes.spines[side].set_visible(False)
 
@@ -1718,7 +1737,7 @@ def element_panel(axes, groups: dict, title: str, share_label: bool, colours: di
     full_title = title + held_suffix
     if len(full_title) > 22:
         full_title = textwrap.fill(full_title, 22)
-    axes.set_title(full_title, fontsize=11.0, loc='left', pad=6.0)
+    axes.set_title(full_title, fontsize=11.0, loc='left', pad=8.0)
     axes.element_numbers = (title, median, low, high, unit)
     return drawn
 
@@ -1746,20 +1765,22 @@ def split_elements_pages(
     chunks = [held[k:k + per_page] for k in range(0, len(held), per_page)]
     runs = total.shape[0]
     written = []
-    ncols = 4
     for p_idx, page_els in enumerate(chunks, 1):
-        nrows = min(3, max(1, math.ceil(len(page_els) / ncols)))
+        n_el = len(page_els)
+        ncols = 4 if n_el > 4 else max(2, n_el)
+        nrows = min(3, max(1, math.ceil(n_el / ncols)))
+        page_h = A4_LANDSCAPE[1] if nrows == 3 else (6.1 if nrows == 2 else 4.2)
         drawn = set()
         with plt.rc_context(PRINT_STYLE):
-            figure, grid = plt.subplots(nrows, ncols, figsize=A4_LANDSCAPE, squeeze=False)
+            figure, grid = plt.subplots(nrows, ncols, figsize=(A4_LANDSCAPE[0], page_h), squeeze=False)
             for k, e in enumerate(page_els):
                 parts = {name: np.asarray(v[:, e], dtype=np.float64) for name, v in splits.items()}
                 label = composition.element_label(elements[e])
                 drawn |= set(element_panel(grid[k // ncols, k % ncols], parts, label, k % ncols == 0, colours))
-            for axes in grid.flat[len(page_els):]:
+            for axes in grid.flat[n_el:]:
                 axes.axis('off')
             suffix = f' ({p_idx} of {len(chunks)})' if len(chunks) > 1 else ''
-            figure.suptitle(title + suffix, fontsize=12.0, y=0.985)
+            figure.suptitle(title + suffix, fontsize=12.0, y=0.985 if nrows == 3 else 0.97)
             handles = [Patch(color=colours[name], label=name) for name in splits if name in drawn]
             handles += [plt.Line2D([], [], color='#222222', linewidth=1.8, label=f'Median of {runs:,} model runs'),
                         plt.Line2D([], [], color='#222222', linewidth=1.2, linestyle='--', label='95\u00a0% interval')]
@@ -1771,10 +1792,11 @@ def split_elements_pages(
                 out_path = path_template
             # Use measured A4 layout with >= 9.0 pt footnote and bottom legend
             lines = textwrap.wrap(' '.join(line.strip() for line in note.split('\n') if line.strip()), FOOT_WIDTH)
-            foot = figure.text(0.5, 0.008, '\n'.join(lines), ha='center', va='bottom', fontsize=9.0, color='#333333')
+            foot = figure.text(0.5, 0.008 if nrows == 3 else 0.015, '\n'.join(lines), ha='center', va='bottom',
+                               fontsize=9.0, color='#333333')
             renderer = figure.canvas.get_renderer()
             to_fig = figure.transFigure.inverted()
-            bottom = foot.get_window_extent(renderer).transformed(to_fig).y1 + 0.008
+            bottom = foot.get_window_extent(renderer).transformed(to_fig).y1 + (0.008 if nrows == 3 else 0.016)
             for cols_l in range(min(len(handles), 6), 0, -1):
                 leg = figure.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, bottom),
                                     ncol=cols_l, frameon=False, fontsize=9.0)
@@ -1782,8 +1804,9 @@ def split_elements_pages(
                 if (box.x0 >= 0.005 and box.x1 <= 0.995) or cols_l == 1:
                     break
                 leg.remove()
-            bottom = box.y1 + 0.012
-            figure.tight_layout(rect=(0.0, bottom, 1.0, 0.95), h_pad=1.0, w_pad=0.9)
+            bottom = box.y1 + (0.012 if nrows == 3 else 0.022)
+            top = 0.95 if nrows == 3 else (0.93 if nrows == 2 else 0.89)
+            figure.tight_layout(rect=(0.0, bottom, 1.0, top), h_pad=1.0, w_pad=0.9)
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
             figure.savefig(out_path, dpi=dpi, facecolor='white')
             plt.close(figure)
@@ -1803,10 +1826,8 @@ def elements_pages(year: int, kg, elements: list, draws: int, folder: str, dpi: 
     """Paginated A4 landscape KDE pages of elements in all robots in use on 1 January `year`."""
     splits = {g: np.asarray(kg[:, [PARTS.index(p) for p in PARTS if GROUP_OF[p] == g]], dtype=np.float64).sum(axis=1)
               for g in GROUPS}
-    note = (f'Distribution of mass on 1 January {year} across {draws:,} model runs (histogram split by part group '
-            'with smooth density curve), each panel on its own scale and unit; elements held in under 2.5\u00a0% of '
-            'runs are omitted. A number in brackets gives the share of runs holding the element. Detailed part '
-            'breakdowns follow on the next pages.')
+    note = (f'Mass on 1 January {year} across {draws:,} model runs (split by part group; elements held in under '
+            '2.5\u00a0% of runs omitted; brackets: share of runs holding the element).')
     template = os.path.join(folder, f'elements_{year}_{{page}}.png')
     total = sum(splits.values())
     n_held = sum(1 for e in range(len(elements)) if composition.held(total[:, e]))
@@ -1820,9 +1841,8 @@ def elements_page(year: int, kg, elements: list, draws: int, path: str, dpi: int
     """Single-path wrapper around `split_elements_pages` for tests and direct callers."""
     splits = {g: np.asarray(kg[:, [PARTS.index(p) for p in PARTS if GROUP_OF[p] == g]], dtype=np.float64).sum(axis=1)
               for g in GROUPS}
-    note = (f'Distribution of mass on 1 January {year} across {draws:,} model runs (histogram split by part group '
-            'with smooth density curve), each panel on its own scale and unit; elements held in under 2.5\u00a0% of '
-            'runs are omitted. A number in brackets gives the share of runs holding the element.')
+    note = (f'Mass on 1 January {year} across {draws:,} model runs (split by part group; elements held in under '
+            '2.5\u00a0% of runs omitted; brackets: share of runs holding the element).')
     return split_elements_page(f'{year}: elements in all humanoid robots in use (1 January)', splits,
                                schemas.GROUP_COLOURS, elements, note, path, dpi)
 

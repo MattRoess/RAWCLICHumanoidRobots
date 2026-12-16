@@ -2,6 +2,21 @@
 
 Where the work stands, newest first: what was decided, by whom, and what is open. Written by Claude until 2026-12-09; maintained by Gemini from 2026-12-10.
 
+## 2026-12-16: `200,000`-Draw Production Runs (`00`–`05`) Complete, `FigureTests v0.12.0` Gridless Polish Committed, & Repo `GEMINI.md` Added (Zero-NDA Verified)
+
+**His words (2026-12-14 to 2026-12-16):**
+- *"Wait with the ritical review. I want to switch the model to Carbon. So everything until the critical review."*
+- *"can you write handover, commit and push both datacenters and humaniod robots"*
+- *"you also can dissolve the claude.md and integrated those parts releveant for you"*
+
+### Status & Completed Milestones
+- **All `RAWCLICHumanoidRobots` Production Runs (`00`–`05`, `200,000` draws, 300 DPI) Completed Cleanly (Exit `0`, 2026-12-15):**
+  - `00` (< 3 s), `01` (`21 s`, `No fault found.`), `02` (`10m 46s`, peak `3.25 GB` RAM, `0` negative frames across all 6 types), `03` (`2m 13s`, `321` pages), `04` (`22m 24s`, Option 1 `2025–2040`, 38 elements, 1 Jan 2040 median `70,000,000,000` robots), `05` (`16m 06s`, auto-synced fresh `2026-12-15 03:51` Option A DC `08` CSV across `A/B/C`, macro Spearman `rho = +0.566`, 3-layer `.npy` draws + `summary.csv`, `resource_limits.csv`, `mcse_convergence.csv`).
+- **Gridless + Crisp-Axis Figure Polish Committed (`01`–`05`):** Removed interior gridlines, added crisp left/bottom spines + outward ticks, fixed `handleheight=0.76` legend alignment, fixed Stage `04` median-label collisions & trailing `panel_aspect`, shortened `04`/`05` footnotes (`502/502` unit tests PASS; `0` faults on all new `FigureTests v0.12.0` rules across `1,109` figures; `0` total faults on Stages `04` and `05`).
+- **`GEMINI.md` Added at Repo Root (Zero-NDA Clean):** Consolidated all standing RAWCLIC and repository rules into `GEMINI.md` (auto-loaded by Antigravity on both Macs). See [documentation/gemini/HANDOVER.md](../gemini/HANDOVER.md) for the live next-steps checklist (ready for **Carbon** critical review, remaining `01`–`03` legacy `v0.10.0` polish & `v0.12.0` pin upgrade, teardown video analysis, and in-place gridless figure redraw).
+
+---
+
 ## 2026-12-14: Pre-Run Crash-Safety Hardening for Unattended `200,000`-Draw Run (`00`–`05`) Complete, Verified & Pushed
 
 **His words (2026-12-14):** *"can you make humanod robots safe. I do not want a crash, when I am gone. I want to have it run until wednesday"*; *"Wahts about commit and push and before handover"*; *"You are responsible to run everything so we have all data until wednesday"*

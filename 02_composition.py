@@ -3422,12 +3422,14 @@ def interval_bars(axes, rows: list, size: float = 9, grey: bool = False) -> None
     axes.set_yticks(range(len(rows)), [name for name, _ in rows], fontsize=size)
     axes.tick_params(axis='y', length=0)
     axes.set_xlim(low - pad if low < 0 else 0, high + pad)
-    axes.tick_params(axis='x', labelsize=size - 1, colors=MUTED, length=0)
-    axes.grid(axis='x', color=GRID, linewidth=0.8)
-    axes.set_axisbelow(True)
+    axes.grid(False)
     axes.axvline(0, color='#C3C2B7', linewidth=0.9, zorder=1)
-    for side in ('top', 'right', 'left', 'bottom'):
+    for side in ('top', 'right', 'left'):
         axes.spines[side].set_visible(False)
+    axes.spines['bottom'].set_visible(True)
+    axes.spines['bottom'].set_color('#333333')
+    axes.spines['bottom'].set_linewidth(0.8)
+    axes.tick_params(axis='x', labelsize=size - 1, colors='#333333', direction='out', length=4.0, width=0.8)
 
 
 def interval_chart(figure, page, page_height: float, x: float, y: float, title: str, what: str,
@@ -3632,7 +3634,7 @@ def panel_number(x: float, _pos=None) -> str:
     digits below 1, written out (4000, never 4k; 0.000095, never 9.5e-05). (`_pos` lets matplotlib use it as a tick
     formatter.)"""
     if abs(x) >= 10:
-        return f'{x:.0f}'
+        return f'{x:,.0f}'
     if abs(x) >= 1:
         return f'{x:.1f}'.rstrip('0').rstrip('.')
     return np.format_float_positional(float(f'{x:.2g}'), trim='-')
@@ -3831,7 +3833,8 @@ def panel_axes(axes, unit: str, first_in_row: bool) -> None:
     axes.set_xlabel(f'mass in one robot ({unit})', fontsize=APART_LABEL)
     if first_in_row:
         axes.set_ylabel('share of the runs', fontsize=APART_LABEL)
-    axes.grid(axis='x', alpha=0.3)
+    axes.grid(False)
+    axes.tick_params(direction='out', length=4.0, width=0.8)
     for side in ('top', 'right'):
         axes.spines[side].set_visible(False)
 
@@ -3955,7 +3958,7 @@ def group_pages(c: Composition, d: Draws) -> list:
         # one legend: the groups drawn, the median and the 95 % interval (rule 3 of 2026-11-12: every mark its sample)
         handles = [Patch(color=schemas.GROUP_COLOURS[g], label=g) for g in shown_groups] + distribution_handles(d.n)
         figure.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, 0.955), ncol=len(handles),
-                      frameon=False, fontsize=APART_TEXT)
+                      frameon=False, fontsize=APART_TEXT, handleheight=0.76)
         figure.tight_layout(rect=(0, 0, 1, 0.95 - LEGEND_ROW), h_pad=PANEL_GAP, w_pad=2.5)
         make_room(figure, panels)
         out.append((f'{c.name}_groups_{p}.png', figure))
@@ -4295,7 +4298,7 @@ def taken_apart_pages(c: Composition, d: Draws, left_out: list, params: Params, 
         figure.suptitle(f'{lead(d)}: each element in one robot, by the material it comes from ({p} of {len(pages)})',
                         fontsize=APART_HEADING, y=0.985)
         figure.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, 0.955), ncol=columns, frameon=False,
-                      fontsize=APART_TEXT)
+                      fontsize=APART_TEXT, handleheight=0.76)
         figure.tight_layout(rect=(0, 0, 1, 0.95 - max(rows, 1) * LEGEND_ROW), h_pad=PANEL_GAP, w_pad=2.5)
         make_room(figure, panels)
         out.append((f'{c.name}_elements_{p}.png', figure))
@@ -4640,7 +4643,8 @@ def ridge_panel(axes, kinds: dict, estimated: dict, title: str, rows: list | Non
     beyond = beyond_words(np.concatenate([holding[k] for k in every]) / per, edges[-1], unit)
     axes.set_xlabel(f'mass ({unit})' + (f'; {beyond} (of its rows’ runs)' if beyond else ''),
                     fontsize=APART_LABEL)
-    axes.grid(axis='x', alpha=0.3)
+    axes.grid(False)
+    axes.tick_params(axis='x', direction='out', length=4.0, width=0.8)
     for side in ('top', 'right'):
         axes.spines[side].set_visible(False)
 
@@ -4689,7 +4693,7 @@ def overview_page(d: Draws, page: list, number: int, of: int):
     renderer = figure.canvas.get_renderer()
     for columns in range(len(handles), 0, -1):
         legend = figure.legend(handles=handles, loc='upper center', ncol=columns, frameon=False, fontsize=APART_TEXT,
-                               bbox_to_anchor=(0.62, (top + OVERVIEW_GAP - 0.85) / height))
+                               handleheight=0.76, bbox_to_anchor=(0.62, (top + OVERVIEW_GAP - 0.85) / height))
         box = legend.get_window_extent(renderer).transformed(figure.transFigure.inverted())
         if (box.x0 >= 0.23 and box.x1 <= 0.99) or columns == 1:
             break
@@ -4699,7 +4703,7 @@ def overview_page(d: Draws, page: list, number: int, of: int):
     if even < columns:
         legend.remove()
         figure.legend(handles=handles, loc='upper center', ncol=even, frameon=False, fontsize=APART_TEXT,
-                      bbox_to_anchor=(0.62, (top + OVERVIEW_GAP - 0.85) / height))
+                      handleheight=0.76, bbox_to_anchor=(0.62, (top + OVERVIEW_GAP - 0.85) / height))
     return figure
 
 
@@ -5069,8 +5073,10 @@ def _sources_distributions(title: str, holding: dict, kinds: dict, d: Draws):
         spare.axis('off')
     words = title[0].lower() + title[1:] if title.split()[0][1:].islower() else title
     heading = f"{lead(d)}: where its {words} {'sit' if words.endswith('magnets') else 'sits'}"
+    wrapped_heading = textwrap.fill(heading, 68 if ncols == 1 else 96)
+    n_title_lines = wrapped_heading.count('\n') + 1
     title_y = 1.0 - 0.14 / fig_h
-    legend_y = title_y - 0.48 / fig_h
+    legend_y = title_y - (0.36 * n_title_lines + 0.14) / fig_h
     top_rect = legend_y - 0.36 / fig_h
     const_parts = []
     for kind in constant:
@@ -5086,9 +5092,9 @@ def _sources_distributions(title: str, holding: dict, kinds: dict, d: Draws):
     ], 82 if ncols == 1 else 112)
     n_foot_lines = foot.count('\n') + 1
     bottom_rect = (0.24 + 0.28 * n_foot_lines) / fig_h
-    figure.suptitle(textwrap.fill(heading, 68 if ncols == 1 else 96), fontsize=APART_HEADING, y=title_y, va='top')
+    figure.suptitle(wrapped_heading, fontsize=APART_HEADING, y=title_y, va='top')
     figure.legend(handles=distribution_handles(d.n), loc='upper center', bbox_to_anchor=(0.5, legend_y), ncol=2,
-                  frameon=False, fontsize=APART_TEXT)
+                  frameon=False, fontsize=APART_TEXT, handleheight=0.76)
     figure.tight_layout(rect=(0.01, bottom_rect, 0.99, top_rect), h_pad=PANEL_GAP, w_pad=2.5)
     figure.text(0.5, 0.10 / fig_h, foot, ha='center', va='bottom', fontsize=APART_TEXT, color='#555555')
     return figure
@@ -5144,7 +5150,8 @@ def sources_figure(title: str, kinds: dict, d: Draws):
     axes.tick_params(axis='x', labelsize=APART_TEXT)
     axes.tick_params(axis='y', length=0)
     axes.set_xlabel('mass in one robot (logarithmic axis)', fontsize=APART_LABEL)
-    axes.grid(axis='x', alpha=0.3)
+    axes.grid(False)
+    axes.tick_params(axis='x', direction='out', length=4.5, width=0.85)
     for side in ('top', 'right'):
         axes.spines[side].set_visible(False)
     # Its first letter small, but in a name such as NdFeB.

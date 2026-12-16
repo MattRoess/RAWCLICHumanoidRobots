@@ -598,10 +598,9 @@ def distribution_pages(scenario: str, year: int, centre: np.ndarray, robot: np.n
                        folder: str, dpi: int, source: str = '') -> list[str]:
     """Paginated printed A4 landscape (12 panels/page, KDE + stacked bars, >= 9.0 pt foot) combined distribution
     pages for 1 January `year`."""
-    note = (f'Distribution of combined mass on 1 January {year} across {draws:,} coupled model runs (histogram split '
-            'between AI data centres with campus power and humanoid robots, plus smooth density curve); elements held '
-            'in under 2.5\u00a0% of runs are omitted. A number in brackets gives the share of runs holding the '
-            f'element. Data centres in {in_sentence(SCENARIO_NAMES[scenario])} ({copied_words(source)}); {ALIGNED}.')
+    note = (f'Combined mass on 1 January {year} across {draws:,} coupled runs (AI data centres with campus power '
+            'and humanoid robots; elements under 2.5\u00a0% omitted; brackets: share holding element). '
+            f'Data centres: {in_sentence(SCENARIO_NAMES[scenario])} ({copied_words(source)}).')
     total = centre + robot
     n_held = sum(1 for e in range(len(elements)) if composition.held(total[:, e]))
     template = (os.path.join(folder, f'elements_{year}.png') if n_held <= flow.PANELS_PER_PAGE

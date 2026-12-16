@@ -4383,6 +4383,14 @@ def ink_on(colour, dark: str = SCREEN_INK) -> str:
     return 'white' if contrast_ratio('white', shown) >= contrast_ratio(dark, shown) else dark
 
 
+CAP_SHARE = 0.763     # Luciole capital-H height / em (FigureTests v0.10.0 aligned rule)
+
+
+def _cap_base(y_mid: float, size: float) -> float:
+    """Baseline y (inches, downward screen axis) that centres a single line's Luciole capitals on `y_mid`."""
+    return y_mid + 0.5 * CAP_SHARE * size / 72.0
+
+
 def screen_box(axes, x: float, y: float, width: float, title: str, text: str, colour: str, height: float) -> None:
     """A box of `colour`: its title on a band of the colour at full strength, in white or dark (ink_on); below it the
     box BODY_SHARE as strong, its text dark."""
@@ -4543,7 +4551,7 @@ def overview_flow(register: list | None, aparts: dict | None, params: Params):
     x = 0.4
     for key, label in legend:
         axes.add_patch(Rectangle((x, 8.45), 0.3, 0.3, facecolor=BOX_COLOURS[key], edgecolor=SCREEN_INK, linewidth=0.8))
-        axes.text(x + 0.4, 8.6, label, fontsize=SCREEN_TEXT, va='center', color=SCREEN_INK)   # below the boxes
+        axes.text(x + 0.4, _cap_base(8.6, SCREEN_TEXT), label, fontsize=SCREEN_TEXT, va='baseline', color=SCREEN_INK)
         x += 0.6 + len(label) * 0.115
     return figure
 
@@ -5109,8 +5117,9 @@ def robots_table_pages(apart: PartsTakenApart, robot_type: int = 1, taken: int |
             if line[0] == 'group':
                 axes.add_patch(Rectangle((0.25, top), 15.5, T_ROW, facecolor=to_rgba(TABLE_HEAD, TABLE_SUB),
                                          edgecolor='none', zorder=1.5))
-                axes.text(T_NAME, middle, JOINT_GROUPS[line[1]] + (' (continued)' if line[2] else ''), ha='left',
-                          va='center', zorder=4, **words)
+                axes.text(T_NAME, _cap_base(middle, words['fontsize']),
+                          JOINT_GROUPS[line[1]] + (' (continued)' if line[2] else ''), ha='left',
+                          va='baseline', zorder=4, **words)
                 shaded = False
                 continue
             r = line[1]
@@ -5120,11 +5129,13 @@ def robots_table_pages(apart: PartsTakenApart, robot_type: int = 1, taken: int |
             shaded = not shaded
             for f in fields:
                 if f.entry is not None:
-                    axes.text(f.at, middle, f.entry(r), ha=f.align, va='center', **words)
+                    axes.text(f.at, _cap_base(middle, words['fontsize']), f.entry(r), ha=f.align, va='baseline',
+                              **words)
             joint_marks = row_marks(r)
             if joint_marks:
                 joints = next(f for f in fields if f.title == 'Joints')
-                axes.text(joints.at + MARK_PAD, middle, joint_marks, ha='left', va='center', **words)
+                axes.text(joints.at + MARK_PAD, _cap_base(middle, words['fontsize']), joint_marks, ha='left',
+                          va='baseline', **words)
             low, likely, high = r.mass
             if not r.outlier:
                 axes.add_patch(Rectangle((mass_x(low), middle - 0.06), mass_x(high) - mass_x(low), 0.12,
@@ -5132,8 +5143,8 @@ def robots_table_pages(apart: PartsTakenApart, robot_type: int = 1, taken: int |
                 axes.plot(mass_x(likely), middle, 'o', color=SCREEN_INK, markersize=6, zorder=3)
             if r.battery_wh is None:   # a robot that carries no battery (E16.2): no bar; its words from the bar's start
                 # over both of its fields, on the row's own background, so that no line of the scale runs through them
-                axes.text(fields[battery].left, middle, 'no battery', ha='left', va='center', zorder=4,
-                          bbox=dict(facecolor=ground, edgecolor='none', pad=2), **words)
+                axes.text(fields[battery].left, _cap_base(middle, words['fontsize']), 'no battery', ha='left',
+                          va='baseline', zorder=4, bbox=dict(facecolor=ground, edgecolor='none', pad=2), **words)
             else:
                 axes.add_patch(Rectangle((fields[battery].left, middle - 0.09), wh_x(r.battery_wh) - fields[battery].left,
                                          0.18, facecolor=TABLE_BAR, edgecolor='none', zorder=2))
@@ -5151,7 +5162,7 @@ def robots_table_pages(apart: PartsTakenApart, robot_type: int = 1, taken: int |
         y, x = bottom + 0.14, 0.4
         for text, colour in BASES.values():
             axes.add_patch(Rectangle((x, y), 0.32, 0.22, facecolor=colour, edgecolor=SCREEN_INK, linewidth=0.6))
-            axes.text(x + 0.42, y + 0.11, text, ha='left', va='center', **words)
+            axes.text(x + 0.42, _cap_base(y + 0.11, words['fontsize']), text, ha='left', va='baseline', **words)
             x += 0.42 + len(text) / SCREEN_CHARS + 0.45
         # An outlier's mark and reason on the page that holds its row (E30 point 5).
         reasons = dict.fromkeys(outliers[line[1].name] for line in lines if line[0] == 'robot' and line[1].outlier)

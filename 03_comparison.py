@@ -460,7 +460,7 @@ def compare_page(heading: str, robots: list, parts_of, colours: dict, fixed_of=N
     rows = math.ceil(len(handles) / columns)
     figure.suptitle(heading, fontsize=composition.APART_HEADING, y=0.985)
     figure.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, 0.955), ncol=columns, frameon=False,
-                  fontsize=composition.APART_TEXT)
+                  fontsize=composition.APART_TEXT, handleheight=0.76)
     figure.tight_layout(rect=(0, 0, 1, 0.95 - max(rows, 1) * composition.LEGEND_ROW), h_pad=composition.PANEL_GAP, w_pad=2.5)
     composition.make_room(figure, panels)
     return figure
