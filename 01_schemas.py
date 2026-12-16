@@ -2363,6 +2363,12 @@ def check_parts_taken_apart(apart: PartsTakenApart, lists: SharedLists, params: 
                 if any(v is None or v < 1 or v != int(v) for v in values):
                     faults.append(Fault(on, row, f"{robot}, '{quantity}': its min, mode and max must be whole numbers "
                                                  f'from 1 up, not {values}.'))
+            # A robot's own count of large capacitors on each joint driver board when teardown proves it (E54 A1;
+            # e.g., 0 on Unitree G1 / G1+ ceramic-only driver boards): whole numbers from 0 up.
+            if robot != ALL_ROBOTS and quantity == LARGE_CAPACITORS:
+                if any(v is None or v < 0 or v != int(v) for v in values):
+                    faults.append(Fault(on, row, f"{robot}, '{quantity}': its min, mode and max must be whole numbers "
+                                                 f'from 0 up, not {values}.'))
             # A sensor's drawn number (E31 point 3): of a sensor of the robot, whole numbers from 1 up, never 0 (a
             # robot with cameras holds one at least).
             if quantity.startswith(NUMBER_OF):

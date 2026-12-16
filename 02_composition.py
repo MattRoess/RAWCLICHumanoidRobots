@@ -2751,6 +2751,12 @@ def draw_robot(r: Robot, inputs: ApartInputs, constants: dict, rng: np.random.Ge
     in_joints = {e.name: sensor_count(e, constants, rng, n) for e in encoders}
     modules = (r.mass * r.of(s.constant[schemas.template_quantity(apart, name, JOINT_SHARE)])
                if has_template_joints else None)
+    # E54 A1: robot-specific count of large electrolytic capacitors on joint driver boards when teardown proves it
+    # (e.g., Unitree G1 / G1+ = 0 on ceramic-only 711A_MDRV_V1.2 driver PCBs, avoiding double-counting with external
+    # capacitor buffer boards); all other robots draw the fleet-wide shared distribution s.large_capacitors.
+    own_large_caps = constants.get(schemas.LARGE_CAPACITORS)
+    joint_large_caps = whole_numbers(rng, *own_large_caps[1], n) if own_large_caps else r.of(s.large_capacitors)
+    joint_large_caps_est = True if own_large_caps is None else own_large_caps[3].startswith('E')
 
     for j in joints:
         kind = JOINT_KIND[j.name.split()[0].lower()]
@@ -2767,7 +2773,7 @@ def draw_robot(r: Robot, inputs: ApartInputs, constants: dict, rng: np.random.Ge
         one = {component: r.of(kg) * scale for component, kg in s.joint[j.module].items()}
         # B8 tiny-joint fix: scale large capacitor mass on tiny joints (scale < 1) so 60 g head servos stay positive
         cap_scale = np.minimum(scale, 1.5)
-        one[LARGE_CAPACITOR_ITEM] = (r.of(s.large_capacitors) * r.of(s.constant[schemas.LARGE_CAPACITOR_G]) / 1000.0
+        one[LARGE_CAPACITOR_ITEM] = (joint_large_caps * r.of(s.constant[schemas.LARGE_CAPACITOR_G]) / 1000.0
                                      * cap_scale)
         if stated is not None:
             non_struct_keys = [comp for comp in one if comp not in STRUCTURE]
@@ -2822,7 +2828,8 @@ def draw_robot(r: Robot, inputs: ApartInputs, constants: dict, rng: np.random.Ge
                     units = [(t, u) for _, sensor, t, u in apart.elements if sensor == e.name]
                     r.sensor(kind, units, in_joints[e.name] * enc_weight, e.label.startswith('E'), scale=sens_scale)
             elif component == LARGE_CAPACITOR_ITEM:
-                r.capacitors(part, kind, kg_here, True)
+                if np.any(kg_here > 0):
+                    r.capacitors(part, kind, kg_here, joint_large_caps_est)
             else:
                 r.piece(part, kind, component, s.material[component], kg_here, estimate, j.heat_group,
                         s.grade[component])

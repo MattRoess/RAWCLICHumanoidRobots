@@ -187,20 +187,26 @@ SHARES_HEADINGS = ['Part or component', 'Material', 'Grade', 'Share min', 'Share
 SHARES_ROWS = [
     ('Motor stator', 'Copper', None, 0.23, 0.36, 0.45, None, 'S',
      'The winding: measured car traction motors 23-29 % (Drexler 2025), car auxiliary motors 27 / 36 / 45 %; '
-     'E2.10; Matthias: "Yes use this numberrs"'),
-    ('Motor stator', 'Plastics', None, 0.02, 0.05, 0.1, None, 'E', "The winding's coating: E2.8"),
+     'E2.10; Matthias: "Yes use this numberrs"; low slot fill confirmed first-hand on G1 stator (E2026-M3 08:16; '
+     'E2026-M5 10:20-10:55)'),
+    ('Motor stator', 'Plastics', None, 0.02, 0.05, 0.1, None, 'E', "The winding's coating: E2.8; green epoxy end-coat (E2026-M3)"),
     ('Motor stator', 'Electrical steel', 'M19 or M27 or M250', None, None, None, 'Yes', 'E',
      'The electrical steel: Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8); its grade E5.18; M250 '
      'added from RAWCLICMaterials FeAlloys (E2026-RM)'),
-    ('Motor rotor', 'NdFeB magnets', None, 0.45, 0.9, 1, None, 'E',
-     'T1 calls it "磁钢"; Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8)'),
+    ('Motor rotor', 'NdFeB magnets', None, 0.25, 0.50, 0.75, None, 'E',
+     '16 surface-mounted NdFeB arc magnets bonded to thick machined hollow steel back-iron ring with integral 6-hole '
+     'flange (~46 % NdFeB by cylindrical+web geometry; E2026-M3 05:37-08:16, E2026-M5 11:17); replaces E2.8 '
+     '0.45/0.90/1.00 which allowed 0 % steel; spans thick-hub inner rotors to thin-yoke high-pole outrunners (E54)'),
     ('Motor rotor', 'Steel', '1010', None, None, None, 'Yes', 'E',
-     'Rotor yoke: solid low-carbon steel (10# / AISI 1010, E2026-S14), replacing laminated electrical steel'),
-    ('Magnet carrier', 'Plastics', None, 0.05, 0.15, 0.3, None, 'E', 'The plastic bearing: T1 "铝+塑料轴承"'),
+     'Machined solid hollow low-carbon steel back-iron ring and integral 6-hole mounting flange (10# / AISI 1010; '
+     'E2026-S14, E2026-M3 08:16), the remainder'),
+    ('Magnet carrier', 'Plastics', None, 0.05, 0.15, 0.3, None, 'E',
+     'The plastic bearing/hub: T1 "铝+塑料轴承"; white POM/nylon hub on machined Al disc confirmed first-hand (E2026-M3 08:16)'),
     ('Magnet carrier', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
-     'Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8)'),
+     'Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8); machined Al disc confirmed (E2026-M3 08:16)'),
     ('Gear stage 2, planets, carrier and crossed roller bearing', 'Aluminium alloys', None, 0.125, 0.25, 0.4, None, 'E',
-     'The carrier: T1 "保持架为铝，其余为钢"'),
+     'The carrier: T1 "保持架为铝，其余为钢"; CNC-machined Al stage-2 carrier confirmed first-hand (E2026-M1 01:05, 01:45-02:05; '
+     'E2026-M3 11:38)'),
     ('Gear stage 2, planets, carrier and crossed roller bearing', 'Steel', 'Gear stage 2 steel: 20CrMnTi and GCr15',
      None, None, None, 'Yes', 'E',
      'The planets and the bearing: Matthias, 2026-10-27, step 1: "Accept all" (EVIDENCE.md E2.8); 20CrMnTi 30 / 50 / '
@@ -240,6 +246,15 @@ SHARES_ROWS = [
      'The cell holders, insulation and tape: E5.19 point 1'),
     ('Battery housing (aluminium), busbars and wires', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
      'The housing: "Aluminum Alloy" (EngineAI, the PM01; E5.6, E5.19 point 1)'),
+    ('Battery housing (plastic), busbars and wires', 'Nickel', 'Nickel strip', 0.01, 0.03, 0.06, None, 'E',
+     'Spot-welded thin nickel/Ni-plated interconnect strips between 39x 18650 cells (E2026-M2 03:20-06:50; E5.19 point 1)'),
+    ('Battery housing (plastic), busbars and wires', 'Copper', None, 0.05, 0.1, 0.15, None, 'E',
+     'Heavy tinned copper pack busbars and power leads (E2026-M2 04:10-06:34; E5.19 point 1)'),
+    ('Battery housing (plastic), busbars and wires', 'Steel', '42CrMo4', 0.01, 0.02, 0.03, None, 'E',
+     '16 steel housing screws, 2 steel latch springs and fine-mesh vent screens (E2026-M2 01:18-02:45; E54)'),
+    ('Battery housing (plastic), busbars and wires', 'Plastics', None, None, None, None, 'Yes', 'S, E',
+     '100 % injection-molded ABS 2-piece case, latches, 39-cell holder frames and PET insulation; zero aluminium '
+     'housing (E2026-M2 01:18-02:27; E54), the remainder'),
     ('Battery housing (steel and aluminium), busbars and wires', 'Nickel', 'Nickel strip', 0.01, 0.03, 0.06, None, 'E',
      'The nickel strips between the cells, counted with the copper (E5.19 point 1)'),
     ('Battery housing (steel and aluminium), busbars and wires', 'Copper', None, 0.05, 0.1, 0.15, None, 'E',
@@ -255,17 +270,24 @@ SHARES_ROWS = [
     ('Thermal transfer plate (AGX Orin/Thor)', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
      'Machined aluminium thermal transfer plate, the remainder (NVIDIA DS-10662-001; E2026-NV)'),
     ('Hand coreless motors and tendons', 'Copper', None, 0.15, 0.30, 0.45, None, 'E',
-     'Coreless self-supporting copper coil winding (maxon DCX 10 L / miniature BLDC class; E2026-OPT)'),
+     'Coreless self-supporting hollow-cup copper coil rotor winding (E2026-M4 08:45-11:45; maxon DCX 10 L / E2026-OPT)'),
     ('Hand coreless motors and tendons', 'NdFeB magnets', 'H or SH', 0.10, 0.20, 0.30, None, 'E',
-     'Internal cylindrical NdFeB rotor magnet (H or SH class; E2026-OPT)'),
-    ('Hand coreless motors and tendons', 'Plastics', None, 0.025, 0.05, 0.075, None, 'E',
-     'End cap, commutator/sensor holder and lead insulation (E2026-OPT)'),
-    ('Hand coreless motors and tendons', 'Stainless steel', '316L', None, None, None, 'Yes', 'E',
-     'Motor sleeve, shaft and braided metal finger tendons, the remainder (E2026-OPT)'),
+     'Stationary internal cylindrical 2-pole NdFeB magnet (H or SH class; E2026-M4 10:12-10:22; E2026-OPT)'),
+    ('Hand coreless motors and tendons', 'Plastics', None, 0.03, 0.06, 0.09, None, 'E',
+     'End cap, commutator holder, polymer micro-planetary internal ring gear (PEEK/POM) and lead-screw nut '
+     '(E2026-M4 14:55-17:45; E2026-OPT)'),
+    ('Hand coreless motors and tendons', 'Stainless steel', '316L', 0.04, 0.08, 0.12, None, 'E',
+     'Braided stainless-steel finger tendons only; non-magnetic 316L cannot serve as motor magnetic flux-return sleeve '
+     '(E2026-M4 13:18-13:34; E2026-OPT; E54)'),
+    ('Hand coreless motors and tendons', 'Steel', '1010', None, None, None, 'Yes', 'E',
+     'Ferromagnetic low-carbon steel outer motor flux-return sleeve, rotor shaft, micro planetary gears and lead screw '
+     '(E2026-M4 13:18-17:45; E2026-OPT; E54), the remainder'),
     ('Hand structure and linkage', 'Plastics', None, 0.15, 0.30, 0.45, None, 'E',
-     'Finger phalanges, polymer pads and cable routing (E2026-OPT)'),
+     'Injection-molded plastic outer finger/palm shells, elastomer grip palm pad and cable routing '
+     '(E2026-M4 06:40; E2026-OPT)'),
     ('Hand structure and linkage', 'Aluminium alloys', None, None, None, None, 'Yes', 'E',
-     'Palm frame and structural linkages, the remainder (E2026-OPT)'),
+     'CNC-machined aluminium metacarpal palm skeleton, wrist flange and finned actuator housings '
+     '(E2026-M4 04:40-04:58; E2026-OPT), the remainder'),
     ('Frame: magnesium alloy and carbon-fibre composite', 'Magnesium alloys', None, 0.50, 0.75, 0.90, None, 'S, E',
      'AgiBot A3/A3 Ultra structural magnesium alloy share (50/75/90 %, E2026-A3)'),
     ('Frame: magnesium alloy and carbon-fibre composite', 'Fibre composites', None, None, None, None, 'Yes', 'E',
@@ -315,9 +337,10 @@ OIL_VOLUME = 'Hydraulic oil volume'
 OIL_DENSITY = 'Hydraulic oil density'
 OIL = f"its volume (Constants' {OIL_VOLUME}) times the oil's density (Constants' {OIL_DENSITY})"
 # The share of a motor that is copper, electrical steel and magnets: the G1's weighed small joint (JointParts: the
-# stator 94.3 g, 36 % of it copper and 5 % plastics; the rotor 42.9 g, 90 % of it magnets; the magnet carrier 16.9 g),
-# 22, 39 and 25 % of its 154.1 g (Claude's arithmetic, E27.7 point 4.4).
-MOTOR_SHARES = (('Copper', None, 0.22), ('Electrical steel', 'M19 or M27 or M250', 0.39), ('NdFeB magnets', None, 0.25))
+# stator 94.3 g, 36 % of it copper and 5 % plastics -> 59 % electrical steel; the rotor 42.9 g, 50 % of it NdFeB
+# magnets and 50 % solid steel 1010 back-iron per E2026-M3; the magnet carrier 16.9 g), 22, 36 and 14 % of its 154.1 g
+# (updated from 22, 39 and 25 % in E54 after first-hand rotor back-iron teardown E2026-M3).
+MOTOR_SHARES = (('Copper', None, 0.22), ('Electrical steel', 'M19 or M27 or M250', 0.36), ('NdFeB magnets', None, 0.14))
 
 
 def motor_share_rows(item: str, motor: float, magnets: str, why: str) -> list:
@@ -488,9 +511,10 @@ SHARED_CONSTANTS_LAST = [
     # 4): their number in the G1's small joint's board (weighed 12.8 g), a whole number 02 draws, every other driver
     # board the same share of its mass; the barium titanate of one by its case size. 01_schemas.py reads the same names
     # (CAPACITORS, CAPACITOR_TITANATE).
-    ('all', "Ceramic capacitors in a driver board (the G1's small joint's, weighed)", 8, 16, 24, 'capacitors', 'E',
-     "E38-BKZ, E38-MJB, E38-TI: Ben Katz's Cheetah driver 8 in 1206, mjbots' moteus 16 of 10 µF in 1206, TI's humanoid "
-     'joint drive "seventeen 10μF ceramic capacitors"; up to 1.5 times (EVIDENCE.md E38 point 4)'),
+    ('all', "Ceramic capacitors in a driver board (the G1's small joint's, weighed)", 8, 20, 36, 'capacitors', 'E',
+     "E38-BKZ, E38-MJB, E38-TI, E2026-M3: Ben Katz's Cheetah driver 8 in 1206, mjbots' moteus 16, TI TIDA-010979 17, "
+     'and first-hand count of 34 large DC-bus SMD MLCCs (14 power side + 20 logic-side ring, 0 electrolytics) on the '
+     'weighed Unitree G1 711A_MDRV_V1.2 driver board (E2026-M3 16:00-17:40; E54)'),
     ('all', 'Ceramic capacitor, its barium titanate', 14.44, 39.67, 72.49, 'mg', 'S',
      'E38-KEM: barium titanate of one MLCC by its case size, 0805 / 1206 / 1210 (EVIDENCE.md E38 point 4)'),
     # The large capacitors at each joint motor and on the capacitor boards (Matthias, 2026-11-08: "There are also quite
@@ -498,15 +522,16 @@ SHARED_CONSTANTS_LAST = [
     # their number (whole numbers 02 draws), the mass of one, and what they are made of by kind, liquid electrolytic
     # or hybrid polymer, each as often (01_schemas.py reads the same names).
     ('all', 'Large capacitors on a joint driver board', 0, 2, 4, 'capacitors', 'S, E',
-     'E51: 0 on moteus r4.11 (open hardware), TI TIDA-010979 (a humanoid joint drive) and the G1 knee (T3k, '
-     'second-hand): ceramic capacitors only; 2 on the CubeMars AKE90 driver (its manual: "Electrolytic '
-     'capacitor 180uF-63V-8*20 ... rubycon 2PCS") and Ben Katz v2; 4 an ODrive v3 motor (its BOM); a whole '
-     'number, the same on every joint of a robot'),
+     'E51, E2026-M3: 0 on moteus r4.11 (open hardware), TI TIDA-010979 (a humanoid joint drive) and Unitree G1 '
+     '711A_MDRV_V1.2 confirmed first-hand (E2026-M3 16:00-17:40, ceramic MLCCs only; also T3k); 2 on the CubeMars '
+     'AKE90 driver (its manual: "Electrolytic capacitor 180uF-63V-8*20 ... rubycon 2PCS") and Ben Katz v2; 4 an '
+     'ODrive v3 motor (its BOM); a whole number, the same on every joint of a robot'),
     ('all', 'Large capacitor of a joint driver board, its mass', 0.68, 1.5, 2.6, 'g', 'S, E',
      'E51: FROLYT 6.8 x 12.5 mm 680 mg, TDK 10 x 20 mm 2.6 g (declared); the mode the 8 x 20 mm can of the CubeMars '
      'driver by its volume between them (E)'),
     ('all', 'Capacitors on a capacitor board', 2, 5, 8, 'capacitors', 'S, E',
-     "E51: the RP1's motor-capacitor board 5 (RoboParty's BOM, C1, C2, C4, C6, C7, 13 x 30 mm); 2 to 8 (E)"),
+     "E51, E2026-M5: the RP1's motor-capacitor board 5 (RoboParty's BOM, C1, C2, C4, C6, C7, 13 x 30 mm), Unitree "
+     'G1 lower-leg buffer board 6 and thigh circular buffer board 8 (E2026-M5 25:43-26:03); 2 to 8 (E)'),
     ('all', 'Capacitor of a capacitor board, its mass', 2.6, 5.3, 8.0, 'g', 'S',
      'E51: TDK 10 x 20 mm 2.6 g, 12.5 x 30 mm 5.3 g, 18 x 20 mm 8.0 g (declared)'),
     ('all', 'Liquid electrolytic capacitor, aluminium share', 0.464, 0.4855, 0.507, 'share', 'S, E',
@@ -1698,6 +1723,30 @@ E2026_SOURCES = {
     'E2026-B7': ('E2026-B7', 'Phase 2 schema upgrade (B7): explicit stated electric joint count for template driver, '
                              'capacitor and encoder scaling', 'documentation/claude/research_2026-12-11_robot_updates.md',
                  'Model verification update'),
+    # First-hand Munro Live teardown video series (2026-07 to 2026-12; EVIDENCE.md E54).
+    'E2026-M1': ('E2026-M1', 'Munro Live, Unitree G1 Humanoid Robot Teardown: Engineering, Cost & Manufacturing '
+                             '(2026-12-14, 16:31: CNC wrought billet Al clamshells, ~2,000 fasteners, Al stage-2 '
+                             'carrier, ribbed polymer torso shell)',
+                 'https://youtu.be/lsDeOf2Cbho', 'First-hand teardown video'),
+    'E2026-M2': ('E2026-M2', "Munro Live, Unitree G1 Battery Pack Teardown: What's Inside? (2026-11-13, 12:01: "
+                             'BT2-36 46.8 V 9 Ah 421.2 Wh, 13S3P = 39x Murata US18650VTC6, 100 % ABS plastic '
+                             'housing/holders, 4 internal PCBs ~160 cm2, solid-state MOSFET BMS)',
+                 'https://youtu.be/hnQVVKhJICA', 'First-hand teardown video'),
+    'E2026-M3': ('E2026-M3', 'Munro Live, Unitree G1 Actuator Teardown: How This Humanoid Robot Moves (2026-09-11, '
+                             '26:29: 16 NdFeB arcs on thick machined hollow steel back-iron ring, 7.77:1 2-stage '
+                             'planetary, 711A_MDRV_V1.2 driver with 34 SMD MLCCs & 0 electrolytics, winding NTC, '
+                             'dual magnetic encoders, ~200k-cycle hollow-shaft harness fatigue)',
+                 'https://youtu.be/CSJydnLzBAo', 'First-hand teardown video'),
+    'E2026-M4': ('E2026-M4', 'Munro Live, Inside the Inspire RH56DFQ Robotic Hand | Complete Teardown (2026-07-28, '
+                             '20:03: CNC Al palm/actuators, 6 coreless Cu-basket motors with ferromagnetic carbon-'
+                             'steel flux-return sleeve & inner NdFeB magnet, polymer PEEK/POM micro ring gear, '
+                             'steel lead screw, 6 rigid-flex strip PCBs + STM32 palm PCB)',
+                 'https://youtu.be/nhOiGu9qqzY', 'First-hand teardown video'),
+    'E2026-M5': ('E2026-M5', 'Munro Live (with Schaeffler & Scott Walter), Unitree G1 Humanoid Robot Teardown '
+                             '(2026-07-08, 38:46: ~15:1 planetary, CNC billet Al head/limbs, flattened Cu knee heat '
+                             'pipe, 2 centrifugal hip fans + CNC shrouds, RSU steel ankle tie-rods & Cardan joint, '
+                             'shin 6-cap & thigh 8-cap radial Al electrolytic buffer boards)',
+                 'https://youtu.be/OXuqGuTgXGU', 'First-hand teardown video'),
 }
 
 

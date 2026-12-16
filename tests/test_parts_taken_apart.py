@@ -359,8 +359,8 @@ class TestHandCalculations(unittest.TestCase):
 
     def test_the_g1s_neodymium_in_its_hips(self):
         d = self.at()
-        # Six rotors of 42.9 g × 1.78 (the large joint), 90 % NdFeB, 24 % Nd: 98.965152 g (Hall angle encoders hold no Nd).
-        np.testing.assert_allclose(self.element(d, 'Unitree G1', 'hips', 'Nd'), 0.098965152, rtol=1e-5)
+        # Six rotors of 42.9 g × 1.78 (the large joint), 50 % NdFeB (E54 / E2026-M3), 24 % Nd: 54.98064 g (Hall angle encoders hold no Nd).
+        np.testing.assert_allclose(self.element(d, 'Unitree G1', 'hips', 'Nd'), 0.05498064, rtol=1e-5)
 
     def test_the_g1s_molybdenum_in_its_hips_from_the_grades(self):
         # E5.18 + R4: exact hand-calculated steel Mo (1.8396537 g) is now unlocked in both recipe_elements and elements.
@@ -1747,7 +1747,7 @@ class TestHousingShareOfCells(unittest.TestCase):
     def test_only_a_weighed_packs_housing_is_a_remainder(self):
         inputs = inputs_or_skip(self, self.params)
         d = draw(inputs, self.params, fixed_magnets(inputs, self.params.composition.draws))
-        self.assertIn('Unitree G1: Battery housing, busbars and wires', d.remainders)
+        self.assertIn('Unitree G1: Battery housing (plastic), busbars and wires', d.remainders)
         self.assertNotIn('Booster K1 2 Ah: Battery housing, busbars and wires', d.remainders)
 
 
@@ -2850,7 +2850,7 @@ class TestLargeCapacitors(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.params = Params()
-        cls.params.composition.draws = 1000
+        cls.params.composition.draws = 3000   # ~94 X1 draws ensures non-empty 3.1 % zero-capacitor tail
 
     def drawn(self, fixed=True):
         inputs = type_inputs_or_skip(self, self.params, 1)
@@ -2894,6 +2894,14 @@ class TestLargeCapacitors(unittest.TestCase):
         # The RP1's motor-capacitor boards: its maker's 5 each (2 boards), the capacitor boards the shared 4.
         self.assertEqual(apart.constants['RoboParty RP1'][schemas.CAPACITORS_ON
                                                           + 'Motor capacitor board RBE-PWR-MCAP'][1], (5, 5, 5))
+        # E54 A1: Unitree G1 / G1+ carry 0 Al electrolytic cans on their 23/25 ceramic-only joint driver boards,
+        # so joint-kind Small PCB Al is strictly 0 while cables Small PCB Al holds their 6 external buffer boards.
+        for g1_name in ('Unitree G1', 'Unitree G1+'):
+            g1_rows = d.robot == d.robots.index(g1_name)
+            for jkind in ('hips', 'knees', 'ankles', 'waist', 'arms'):
+                j_al = d.taken.get((jkind, 'Small PCB', 'Al'), np.zeros(d.n))[g1_rows]
+                np.testing.assert_allclose(j_al, 0.0, atol=1e-12, err_msg=(g1_name, jkind))
+            self.assertTrue(np.all(d.taken[('cables', 'Small PCB', 'Al')][g1_rows] > 0), g1_name)
 
     def test_a_stated_module_mass_keeps_its_mass(self):
         # Heavy capacitors (4 × 100 g) stay inside stated joint mass (never exceeding module_mass[2]), and B8

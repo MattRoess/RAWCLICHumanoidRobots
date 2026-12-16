@@ -106,6 +106,39 @@ material declaration). Until then the elements of one robot are **not validated*
 95 % ranges.
 
 
+## 2026-12-16
+
+### V251. First-hand Munro Live teardown series (5 videos, E54): workbook builders, schemas, and targeted composition tests
+
+**What.** Added all extracted primary-source observations from the 5-video Munro Live teardown series (`E2026-M1` to
+`E2026-M5`, `EVIDENCE.md` E54) to `tools/parts_taken_apart.py` and `tools/1_compact_research_developer/make_parts_taken_apart.py`,
+regenerated all 6 `data/researched/*/parts_taken_apart.xlsx` workbooks, and verified schema integrity and targeted
+composition tests.
+
+**How & Result.**
+- All 6 builders (`tools/[1-6]_*/make_parts_taken_apart.py`) regenerated `parts_taken_apart.xlsx` cleanly (exit `0`).
+- `01_schemas.py` (`check_parts_taken_apart` + `check_encoder_joint_consistency`) on all 6 regenerated workbooks:
+  **`0` schema faults, `0` encoder faults** (`E2026-M1`..`E2026-M5` auto-populated into `Sources`).
+- `tests/test_make_parts_taken_apart.py`: **`152 / 152` PASS** (69.3 s), verifying every builder against its on-disk
+  `.xlsx` cell by cell, grade/bounds rules, and updated `Motor rotor` (`0.25/0.50/0.75`), `MOTOR_SHARES` (`0.22/0.36/0.14`),
+  `Hand coreless motors and tendons` (ferromagnetic `Steel 1010` flux-return sleeve + `Stainless steel 316L` tendons
+  `0.04/0.08/0.12`), `Unitree G1`/`G1+` plastic battery housing, `120/160/200 cm²` 4-PCB BMS, split thigh (`8` caps) &
+  lower-leg (`6` caps) & arm capacitor buffer boards, and `CAPACITORS` (`8/20/36`).
+- Targeted `tests/test_parts_taken_apart.py` classes (`TestHandCalculations` 12/12, `TestHydraulicActuators` 4/4,
+  `TestHousingShareOfCells` 2/2, `TestLargeCapacitors` 5/5 at `n=3000`, `TestNewSensorsAndCapacitors` 6/6,
+  `TestTakenApart` 4/4, `TestPhase3Overhaul` 1/1): **ALL PASS (`34 / 34`)**.
+- **A1 per-robot driver electrolytic override (`Unitree G1` / `G1+` = `0/0/0`):** added per-robot validation in
+  `01_schemas.py`, per-robot override in `02_composition.py`, constant in `tools/1_compact_research_developer/make_parts_taken_apart.py`,
+  regenerated Type 1 `parts_taken_apart.xlsx`, and re-verified **`37 / 37` PASS** (`TestMakePartsTakenApart` 14,
+  `TestLargeCapacitorRows` 2, `TestLargeCapacitors` 5, `TestHandCalculations` 12, `TestTakenApart` 4 — confirming exact
+  `0.0 g` joint-kind driver electrolytic Al on `Unitree G1` & `G1+` while keeping all 6 external buffer boards in `cables`).
+- 4,000-draw impact check (Type 1 & Type 2): `0.0 %` negative remainders across every robot/part; fleet median REE
+  (`Nd, Pr, Dy, Tb`) & `B` drop **`-36 %` to `-38 %`** (removing phantom 90–100 % rotor NdFeB); MLCC `Ba`/`Ti` rise
+  **`+28 %` to `+32 %`**.
+- **Not yet run:** `200,000`-draw production reruns of Stages `01`–`05` (awaiting Matthias's approval on optional model
+  adjustments and production run table).
+
+
 ## 2026-12-11
 
 ### V250. State-of-the-art 2020–2026 Monte Carlo engine audit, bug fixes & statistical verification suite

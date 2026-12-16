@@ -1851,7 +1851,7 @@ class TestHousingShareOfCells(unittest.TestCase):
 
     def test_type_one_has_both(self):
         apart = written()[0]
-        housing = {p.robot: p.computed for p in apart.parts if p.name == 'Battery housing, busbars and wires'}
+        housing = {p.robot: p.computed for p in apart.parts if p.name.startswith('Battery housing')}
         self.assertTrue(housing['Unitree G1'].startswith(schemas.PACK_REMAINDER))
         self.assertTrue(housing['Booster K1 2 Ah'].startswith(schemas.CELLS_SHARE))
 
@@ -1997,11 +1997,11 @@ class TestHydraulicRobots(unittest.TestCase):
             self.assertEqual((unit.bounds, unit.material, unit.kind), ((2.5, 5, 12), '', 'Hydraulics'))
             self.assertEqual(self.shares(robot, 'Hydraulic power unit'),
                              {'Steel': ('42CrMo4', (0.1, 0.2, 0.3), False),
-                              # its motor 11 % of it, 22, 39 and 25 % of the motor copper, electrical steel and magnets
-                              # (E27.7 point 4.4, there rounded), half to 1.5 times
+                              # its motor 11 % of it, 22, 36 and 14 % of the motor copper, electrical steel and magnets
+                              # (E27.7 point 4.4 updated in E54 after E2026-M3 rotor back-iron teardown), half to 1.5 times
                               'Copper': ('', (0.0121, 0.0242, 0.0363), False),
-                              'Electrical steel': ('M19 or M27 or M250', (0.02145, 0.0429, 0.06435), False),
-                              'NdFeB magnets': ('SH', (0.01375, 0.0275, 0.04125), False),
+                              'Electrical steel': ('M19 or M27 or M250', (0.0198, 0.0396, 0.0594), False),
+                              'NdFeB magnets': ('SH', (0.0077, 0.0154, 0.0231), False),
                               'Titanium alloy or Aluminium alloys': ('Ti-6Al-4V', (None, None, None), True)})
             own = self.own(robot)
             # its capacity 1400 / 48 V to four decimals
@@ -2029,8 +2029,8 @@ class TestHydraulicRobots(unittest.TestCase):
             self.assertEqual(parts[f'Digital hydraulic actuators, {place}'].bounds, (1.0, 1.1, 1.65))
             self.assertEqual(self.shares(NEO1, f'Digital hydraulic actuators, {place}'),
                              {'Copper': ('', (0.022, 0.044, 0.066), False),
-                              'Electrical steel': ('M19 or M27 or M250', (0.039, 0.078, 0.117), False),
-                              'NdFeB magnets': ('H or SH', (0.025, 0.05, 0.075), False),
+                              'Electrical steel': ('M19 or M27 or M250', (0.036, 0.072, 0.108), False),
+                              'NdFeB magnets': ('H or SH', (0.014, 0.028, 0.042), False),
                               'Steel': ('C45', (0.15, 0.3, 0.45), False),
                               'Plastics': ('', (0.005, 0.01, 0.015), False),
                               'Titanium alloy': ('Ti-6Al-4V', (None, None, None), True)})
@@ -2453,7 +2453,7 @@ class TestE38SensorsAndCapacitors(unittest.TestCase):
         for t, apart in self.files.items():
             shared = apart.constants[schemas.ALL_ROBOTS]
             _, values, unit, label, _ = shared[schemas.CAPACITORS]
-            self.assertEqual((values, unit, label), ((8, 16, 24), 'capacitors', 'E'), msg=t)
+            self.assertEqual((values, unit, label), ((8, 20, 36), 'capacitors', 'E'), msg=t)
             _, values, unit, label, _ = shared[schemas.CAPACITOR_TITANATE]
             self.assertEqual((values, unit, label), ((14.44, 39.67, 72.49), 'mg', 'S'), msg=t)
 
@@ -2538,12 +2538,22 @@ class TestLargeCapacitorRows(unittest.TestCase):
         boards = {(b.robot, b.name): b for b in self.one.boards if schemas.is_capacitor_board(b.name)}
         self.assertEqual(sorted(boards), [('RoboParty RP1', 'Capacitor board RBE-PWR-CAP'),
                                           ('RoboParty RP1', 'Motor capacitor board RBE-PWR-MCAP'),
-                                          ('Unitree G1', 'Capacitor buffer board'),
-                                          ('Unitree G1+', 'Capacitor buffer board')])
-        self.assertEqual({b.bounds for b in boards.values()}, {(10, 20, 30)})
+                                          ('Unitree G1', 'Capacitor buffer board, arms'),
+                                          ('Unitree G1', 'Capacitor buffer board, lower leg'),
+                                          ('Unitree G1', 'Capacitor buffer board, thigh'),
+                                          ('Unitree G1+', 'Capacitor buffer board, arms'),
+                                          ('Unitree G1+', 'Capacitor buffer board, lower leg'),
+                                          ('Unitree G1+', 'Capacitor buffer board, thigh')])
+        self.assertEqual({b.bounds for b in boards.values()}, {(10, 16, 24), (10, 20, 30), (15, 22, 30)})
         self.assertFalse([b for b in self.one.boards if b.name.startswith('Leg board')])
         self.assertEqual(self.one.constants['RoboParty RP1'][schemas.CAPACITORS_ON
                                                              + 'Motor capacitor board RBE-PWR-MCAP'][1], (5, 5, 5))
+        for g1_name in ('Unitree G1', 'Unitree G1+'):
+            self.assertEqual(self.one.constants[g1_name][schemas.LARGE_CAPACITORS][1], (0, 0, 0))
+            self.assertEqual(self.one.constants[g1_name][schemas.CAPACITORS_ON
+                                                         + 'Capacitor buffer board, thigh'][1], (8, 8, 8))
+            self.assertEqual(self.one.constants[g1_name][schemas.CAPACITORS_ON
+                                                         + 'Capacitor buffer board, lower leg'][1], (6, 6, 6))
 
     def test_a_wrong_count_or_board_is_a_fault(self):
         params = Params()
@@ -2567,6 +2577,12 @@ class TestLargeCapacitorRows(unittest.TestCase):
         texts = [f.text for f in schemas.check_parts_taken_apart(wrong, lists, params)]
         self.assertTrue(any(schemas.BOARD_CAPACITORS in t and 'from 1 up' in t for t in texts), texts)
         self.assertTrue(any('nothing is left for its organic rest' in t for t in texts), texts)
+        g1_bad = dict(one.constants['Unitree G1'])
+        row, _, unit, label, source = g1_bad[schemas.LARGE_CAPACITORS]
+        g1_bad[schemas.LARGE_CAPACITORS] = (row, (0, 0.5, 1), unit, label, source)
+        wrong_g1 = dataclasses.replace(one, constants={**one.constants, 'Unitree G1': g1_bad})
+        texts_g1 = [f.text for f in schemas.check_parts_taken_apart(wrong_g1, lists, params)]
+        self.assertTrue(any(schemas.LARGE_CAPACITORS in t and 'from 0 up' in t for t in texts_g1), texts_g1)
 
 
 class TestPhase2HardwareOverhaul(unittest.TestCase):
