@@ -106,6 +106,24 @@ material declaration). Until then the elements of one robot are **not validated*
 95 % ranges.
 
 
+## 2026-12-17
+
+### V252. Critical review `P0` + `P1` fixes (`chatterjee_xi` exact tie/zero-inflation, `split_half_w1_over_gmd`, and shared BOM epistemic multipliers `G_full` in `02_composition.py`), `31.26 GiB` conflict-file cleanup, and external literature reconciliation
+
+**His words (2026-12-17):** *"yes do 1 to 3. But I Iam much more interested, if the data, the modeling of the data are comprehensive and correct, and if you can find any paper, information in the internet, which conerdicts any of the results. This is what I mean with a critcal review, It is the modeling, which interests me moste and an extensive sensitivity analyisi. I want figures showing me, what are the parameters, which have the most effect on the overall outcome"*.
+
+**What & How.**
+- **`P0-1` & `P1-5` (`src/mc_engine.py`):** Updated `chatterjee_xi` to Chatterjee (2021, Eq. 1.1 & Theorem 2.2: seeded `PCG64DXSM` uniform random tie-breaking on $X$, `method='max'` on $Y$, and exact tie-adjusted asymptotic variance $\tau_n^2$), added seeded random tie-breaking in `gamboa_rank_sobol`, and added `split_half_w1_over_gmd` in `quantile_mcse` (resolving the `2.00` multimodal `IQR`-denominator artifact on `Ti` in 5-robot Types 5 & 6).
+- **`P1-3` (`02_composition.py`):** Added isolated global epistemic BOM draws (`ep_rotor_ndfeb` `0.25/0.50/0.75`, `ep_stator_cu` `0.23/0.36/0.45`, `ep_joint_al` `1.00/1.39/2.09`, `ep_frame_al` `0.70/0.80/0.90`) on `mc.child_rng(seed, 'global_epistemic', 'bom_shares')` (leaving single-robot Level-1 draws bit-identical) and wired unit-mean normalized multipliers into `_build_global_epistemic_factors` across Units `0, 1, 2` so `fleet_taken_apart.npy` retains shared BOM epistemic uncertainty instead of collapsing by $1/\sqrt{M}$.
+- **External Literature Validation (`documentation/gemini/HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.md`):** Reconciled `V222 A12` (`0.88 kg` Type 2 rotary `NdFeB` vs Adamas `2.0–4.5 kg` / Morgan Stanley `0.9–1.3 kg NdPr` via `1.8–2.2×` linear roller-screw + frameless torque motor share and `30–45 %` sintered-magnet diamond-sawing/grinding kerf loss = `2.85 kg [1.75, 4.45] kg` rough block) and `V222 A13` (`4.19 kg` Type 2 `Cu [1.94, 8.70] kg` vs `4–8 kg` analyst range), plus confronted the `70 B` 2040 fleet against Goldman Sachs, Morgan Stanley (`13 M` 2035, `1 B` 2050), and Citigroup (`650 M` 2050).
+- **Disk Hygiene:** Deleted `1,358` verified `0`-reference iCloud conflict duplicates (`* 2.*`, `* 3.*`) and `16` legacy `Nov 2026` PNGs after verifying every canonical sibling on disk, freeing **`31.26 GiB`**.
+
+**Result.**
+- Targeted unit & integration tests (`tests/test_mc_engine.py` `13/13`, `tests/test_material_models.py` `5/5`, `tests/test_composition.py` `44/44`, `tests/test_parts_taken_apart.py::TestPhase3Overhaul` `1/1`): **`63 / 63 PASS`** (`0` failures).
+- All `7` public zero-NDA critical-review & parameter-ranking/validation figures (`fig1_hr`..`fig7_hr`): **`0` faults** under `FigureTests v0.12.0`.
+- **Not yet run:** Optional `200,000`-draw production reruns of `02_composition.py → 04_stock_and_flow.py → 05_combined_stock_and_flow.py` (`~1h 03m` total; `00`, `01`, and `03` require **zero** rerun).
+
+
 ## 2026-12-16
 
 ### V251. First-hand Munro Live teardown series (5 videos, E54): workbook builders, schemas, and targeted composition tests

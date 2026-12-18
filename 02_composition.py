@@ -1925,11 +1925,32 @@ class Shared:
         self.board_capacitors = whole_numbers(rng, *shared[schemas.BOARD_CAPACITORS][1], n)
         self.capacitor_kind = self.state(schemas.CAPACITOR_KINDS)
 
+        # Shared global epistemic BOM multipliers across all 6 robot types (P1-3 fix: prevent false 1/sqrt(M)
+        # collapse on rotor NdFeB magnet share, stator copper winding share, and joint/frame aluminium shares
+        # when averaging over M register robots in R1 fleet averages). Drawn on an isolated child stream so
+        # Level-1 single-robot RNG draws stay bit-identical.
+        rng_ep_bom = mc.child_rng(seed, 'global_epistemic', 'bom_shares')
+        rotor_tri = next((s.share for s in apart.shares
+                          if s.item == 'Motor rotor' and s.material == MAGNETS and s.share), (0.25, 0.50, 0.75))
+        stator_tri = next((s.share for s in apart.shares
+                           if s.item == 'Motor stator' and s.material == COPPER and s.share), (0.23, 0.36, 0.45))
+        housing_tri = next((c.factor for c in apart.joint_parts if c.name == 'Housing'), (1.00, 1.39, 2.09))
+        frame_st_tri = next((s.share for s in apart.shares
+                             if s.item.startswith('Frame:') and s.material == 'Steel' and s.share), (0.10, 0.20, 0.30))
+        self.ep_rotor_ndfeb = triangle(rng_ep_bom, *rotor_tri, n, span)
+        self.ep_stator_cu = triangle(rng_ep_bom, *stator_tri, n, span)
+        self.ep_joint_al = triangle(rng_ep_bom, *housing_tri, n, span)
+        self.ep_frame_al = 1.0 - triangle(rng_ep_bom, *frame_st_tri, n, span)
+
         # Store global epistemic diagnostics for sensitivity_summary.csv (R7) & fleet factor coupling (R1).
         self.epistemic_diag = {
             'battery_nmc_wh_per_kg': self.wh_per_kg,
             'heat_level': self.heat,
             'braked_joint_prob': self.braked_prob,
+            'rotor_ndfeb_share': self.ep_rotor_ndfeb,
+            'stator_cu_share': self.ep_stator_cu,
+            'joint_housing_al_factor': self.ep_joint_al,
+            'frame_al_share': self.ep_frame_al,
             'pcb_ITC_g_per_cm2': pcb_diag.get('pcb_ITC_g_per_cm2', np.ones(n)),
             'pcb_ITC_cu_frac': pcb_diag.get('pcb_ITC_cu_frac', np.full(n, 0.25)),
             'pcb_PE_HVS_g_per_cm2': pcb_diag.get('pcb_PE_HVS_g_per_cm2', np.ones(n)),
@@ -2374,19 +2395,36 @@ def _build_global_epistemic_factors(shared: Shared, magnets: dict, n: int) -> tu
         m = float(np.mean(a))
         return a / m if m > 1e-18 else np.ones(n, dtype=np.float64)
 
-    # Unit 1 (joint sets): sintered NdFeB Bulk-vs-GBD composition fluctuations (using SH reference grade or first class)
+    # Unit 1 (joint sets): sintered NdFeB Bulk-vs-GBD composition * shared rotor NdFeB mass share (0.25/0.50/0.75),
+    # plus shared stator copper slot-fill share (0.23/0.36/0.45) and joint housing aluminium scaling (P1-3 fix).
+    rotor_ep = getattr(shared, 'ep_rotor_ndfeb', np.ones(n, dtype=np.float64))
+    stator_ep = getattr(shared, 'ep_stator_cu', np.ones(n, dtype=np.float64))
+    joint_al_ep = getattr(shared, 'ep_joint_al', np.ones(n, dtype=np.float64))
+    frame_al_ep = getattr(shared, 'ep_frame_al', np.ones(n, dtype=np.float64))
     mag_key = 'SH' if 'SH' in magnets else (next(iter(magnets)) if magnets else None)
     if mag_key is not None:
         m_names, m_mat = magnets[mag_key]
         for el in ('Nd', 'Pr', 'Dy', 'Tb', 'B', 'Nb', 'Ga'):
             if el in m_names and el in el_idx:
-                G[:, 1, el_idx[el]] = _norm(m_mat[:, m_names.index(el)])
+                G[:, 1, el_idx[el]] = _norm(m_mat[:, m_names.index(el)] * rotor_ep)
         if 'Co' in m_names and 'Co' in el_idx:
-            G[:, 1, el_idx['Co']] = _norm(m_mat[:, m_names.index('Co')])
+            G[:, 1, el_idx['Co']] = _norm(m_mat[:, m_names.index('Co')] * rotor_ep)
+    if 'Cu' in el_idx:
+        G[:, 1, el_idx['Cu']] = _norm(stator_ep)
+    if 'Al' in el_idx:
+        G[:, 1, el_idx['Al']] = _norm(joint_al_ep)
+        G[:, 0, el_idx['Al']] = _norm(frame_al_ep)
+    if 'Cu' in el_idx:
+        arch_itc = shared.pcb_archetypes.get('ITC')
+        if arch_itc is not None and 'cu_frac' in arch_itc:
+            pcb_cu_ep = _norm(arch_itc['g_per_cm2'] * arch_itc['cu_frac'])
+            G[:, 0, el_idx['Cu']] = _norm(0.65 * _norm(stator_ep) + 0.35 * pcb_cu_ep)
+        else:
+            G[:, 0, el_idx['Cu']] = _norm(stator_ep)
 
-    # Unit 2 (battery packs): NMC cell specific energy (inverse mass scaling) * stoichiometry
+    # Unit 2 (battery packs): NMC cell specific energy (inverse mass scaling) across active cathode/anode & Cu/Al foils
     inv_wh = _norm(1.0 / np.maximum(shared.wh_per_kg, 50.0))
-    for el in ('Li', 'Co', 'Ni', 'Mn', 'C_graphite', 'P'):
+    for el in ('Li', 'Co', 'Ni', 'Mn', 'C_graphite', 'P', 'Cu', 'Al'):
         if el in el_idx:
             G[:, 2, el_idx[el]] = inv_wh
 

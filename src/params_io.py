@@ -46,7 +46,7 @@ def _widen(sheet: Any) -> None:
 
 
 def reference(params: Params) -> str:
-    """The same content as Markdown, for documentation/claude/PARAMETER_REFERENCE.md."""
+    """The same content as Markdown, for documentation/gemini/PARAMETER_REFERENCE.md."""
     lines = [
         '# Parameter reference',
         '',

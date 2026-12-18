@@ -622,6 +622,7 @@ def quantile_mcse(
             est = float(np.quantile(arr, p)) if n > 0 else 0.0
             out['quantiles'][float(p)] = {'est': est, 'mcse': float('nan'), 'rel_mcse_pct': float('nan')}
         out['split_half_w1_over_iqr'] = float('nan')
+        out['split_half_w1_over_gmd'] = float('nan')
         return out
 
     xs = np.sort(arr)
@@ -651,24 +652,30 @@ def quantile_mcse(
         rel = (100.0 * mcse / abs(est)) if abs(est) > 1e-18 else float('nan')
         out['quantiles'][pf] = {'est': est, 'mcse': mcse, 'rel_mcse_pct': rel}
 
-    # Split-half Wasserstein-1 distance normalized by IQR (exact distribution-wide convergence diagnostic)
+    # Split-half Wasserstein-1 distance normalized by IQR and GMD (multimodal-safe distribution-wide convergence)
     half = n // 2
     q25, q75 = float(np.quantile(xs, 0.25)), float(np.quantile(xs, 0.75))
     iqr = q75 - q25
+    idx_g = np.arange(1, n + 1, dtype=np.float64)
+    gmd = float(2.0 * np.sum((2.0 * idx_g - float(n) - 1.0) * xs) / (float(n) * float(n)))
+    w1 = float(wasserstein_distance(arr[:half], arr[half:2 * half])) if half >= 10 else float('nan')
     if half >= 10 and iqr > 1e-18:
-        w1 = float(wasserstein_distance(arr[:half], arr[half:2 * half]))
         out['split_half_w1_over_iqr'] = w1 / iqr
     else:
         out['split_half_w1_over_iqr'] = 0.0 if iqr <= 1e-18 else float('nan')
+    if half >= 10 and gmd > 1e-18:
+        out['split_half_w1_over_gmd'] = w1 / gmd
+    else:
+        out['split_half_w1_over_gmd'] = 0.0 if gmd <= 1e-18 else float('nan')
     return out
 
 
 def chatterjee_xi(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """Chatterjee (2021, JASA) rank correlation `xi_n` and exact asymptotic independence p-value.
+    """Chatterjee (2021, JASA Eq. 1.1 & Theorem 2.2) rank correlation `xi_n` and exact tie-adjusted asymptotic
+    independence p-value (seeded uniform random tie-breaking on X; maximum ranks on Y).
 
     Consistent for ANY functional dependence `Y = f(X)` (monotonic or strongly non-monotonic/periodic),
-    computed in `O(N log N)` time. Under `H0: X independent of Y` (continuous `Y`),
-    `sqrt(n) * xi_n -> N(0, 2/5)`, yielding an exact one-sided independence test.
+    computed in `O(N log N)` time. Under `H0: X independent of Y`, `sqrt(n) * xi_n -> N(0, tau_n^2)`.
     """
     xv = np.asarray(x, dtype=np.float64)
     yv = np.asarray(y, dtype=np.float64)
@@ -677,15 +684,25 @@ def chatterjee_xi(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     n = int(xv.size)
     if n < 5 or np.ptp(xv) <= 0.0 or np.ptp(yv) <= 0.0:
         return 0.0, 1.0
-    order = np.argsort(xv, kind='mergesort')
+    rng_tie = np.random.Generator(np.random.PCG64DXSM(0xC4A77E21EE))
+    order = np.lexsort((rng_tie.random(n), xv))
     yo = yv[order]
-    r = rankdata(yo, method='average')
+    r = rankdata(yo, method='max')
     l_desc = rankdata(-yo, method='max')
     den = 2.0 * float(np.sum(l_desc * (n - l_desc)))
     if den <= 0.0:
         return 0.0, 1.0
-    xi = float(1.0 - (n * float(np.sum(np.abs(np.diff(r))))) / den)
-    z = xi * math.sqrt(2.5 * n)
+    nf = float(n)
+    xi = float(1.0 - (nf * float(np.sum(np.abs(np.diff(r))))) / den)
+    u = np.sort(r)
+    idx = np.arange(1, n + 1, dtype=np.float64)
+    an = float(np.sum((2.0 * (nf - idx) + 1.0) * (u * u))) / (nf ** 4)
+    v = np.cumsum(u)
+    bn = float(np.sum((v + (nf - idx) * u) ** 2)) / (nf ** 5)
+    cn = float(np.sum((2.0 * (nf - idx) + 1.0) * u)) / (nf ** 3)
+    dn = den / (2.0 * (nf ** 3))
+    tau2 = max((an - 2.0 * bn + cn * cn) / max(dn * dn, 1e-18), 1e-12)
+    z = xi * math.sqrt(nf / tau2)
     pval = float(1.0 - ndtr(z))
     return xi, pval
 
@@ -694,8 +711,7 @@ def gamboa_rank_sobol(x: np.ndarray, y: np.ndarray) -> float:
     """Gamboa, Gremaud, Klein & Lagnoux (2022, SIAM/ASA JUQ) tuning-free Rank-Sobol first-order `S_1`.
 
     Estimates `Var(E[Y | X]) / Var(Y)` directly from given Monte Carlo draws in `O(N log N)` time with
-    ZERO tuning parameters (no arbitrary `n_bins`), accurately recovering both monotonic and non-monotonic
-    first-order Sobol indices.
+    ZERO tuning parameters (no arbitrary `n_bins`), using seeded uniform random tie-breaking on discrete `X`.
     """
     xv = np.asarray(x, dtype=np.float64)
     yv = np.asarray(y, dtype=np.float64)
@@ -704,7 +720,8 @@ def gamboa_rank_sobol(x: np.ndarray, y: np.ndarray) -> float:
     n = int(xv.size)
     if n < 5 or np.ptp(xv) <= 0.0:
         return 0.0
-    order = np.argsort(xv, kind='mergesort')
+    rng_tie = np.random.Generator(np.random.PCG64DXSM(0x6A4B0A2022))
+    order = np.lexsort((rng_tie.random(n), xv))
     ys = yv[order]
     yc = ys - float(np.mean(ys))
     var_y = float(np.mean(yc * yc))

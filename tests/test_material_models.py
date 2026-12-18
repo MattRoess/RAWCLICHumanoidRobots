@@ -88,6 +88,41 @@ class TestLocalMaterialModels(unittest.TestCase):
         self.assertAlmostEqual(float(up['multipliers']['Ga'].mean()), 7.2, delta=0.2)
         self.assertAlmostEqual(float(up['multipliers']['In'].mean()), 6.5, delta=0.2)
 
+    def test_p1_3_global_epistemic_factors_preserve_bom_spread(self):
+        import importlib.util
+        from types import SimpleNamespace
+        spec = importlib.util.spec_from_file_location('comp_p13', os.path.join(ROOT, '02_composition.py'))
+        comp = importlib.util.module_from_spec(spec)
+        sys.modules['comp_p13'] = comp
+        spec.loader.exec_module(comp)
+
+        n = 3000
+        rng = mm.mc.child_rng(42, 'p13_test')
+        magnets, _ = mm.draw_magnets_native(self.lib, ('SH',), n, seed=42)
+        pcb, _ = mm.draw_pcb_archetypes(self.lib, ('ITC', 'PE_HVS', 'BMS'), n, seed=42)
+        semi = mm.draw_semiconductor_upstream(self.lib, n, seed=42)
+        dummy_shared = SimpleNamespace(
+            wh_per_kg=mm.mc.skewed_triangular_draw(rng, 220.0, 260.0, 300.0, n),
+            pcb_archetypes=pcb,
+            semi_bom=semi['bom_kg'],
+            ep_rotor_ndfeb=mm.mc.skewed_triangular_draw(rng, 0.25, 0.50, 0.75, n),
+            ep_stator_cu=mm.mc.skewed_triangular_draw(rng, 0.23, 0.36, 0.45, n),
+            ep_joint_al=mm.mc.skewed_triangular_draw(rng, 1.00, 1.39, 2.09, n),
+            ep_frame_al=1.0 - mm.mc.skewed_triangular_draw(rng, 0.10, 0.20, 0.30, n),
+            epistemic_diag={},
+        )
+        G, _ = comp._build_global_epistemic_factors(dummy_shared, magnets, n)
+        el_idx = {e: i for i, e in enumerate(mm.ELEMENTS_38)}
+        # Unit-mean normalization holds across every populated epistemic factor
+        for u in range(3):
+            for el in ('Cu', 'Al', 'Nd', 'Dy', 'Li'):
+                self.assertAlmostEqual(float(G[:, u, el_idx[el]].mean()), 1.0, delta=0.01, msg=(u, el))
+        # Rotor NdFeB, stator Cu, and joint/frame Al no longer collapse to constant 1.0 (std > 0.04)
+        self.assertGreater(float(G[:, 1, el_idx['Nd']].std()), 0.18)
+        self.assertGreater(float(G[:, 1, el_idx['Cu']].std()), 0.10)
+        self.assertGreater(float(G[:, 1, el_idx['Al']].std()), 0.12)
+        self.assertGreater(float(G[:, 0, el_idx['Al']].std()), 0.04)
+
 
 if __name__ == '__main__':
     unittest.main()

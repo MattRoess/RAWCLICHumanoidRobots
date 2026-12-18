@@ -174,6 +174,23 @@ class TestSensitivity(unittest.TestCase):
         self.assertLess(rows[1]['prcc'], -0.90)
         self.assertLess(abs(rows[2]['spearman_rho']), 0.1)
 
+    def test_chatterjee_xi_zero_inflated_and_split_half_gmd(self):
+        rng = mc.child_rng(20261217, 'xi_ties_hr')
+        n = 4000
+        x_sorted = np.repeat(np.array([0.0, 1.0]), n // 2)
+        y_zero_inf = np.where(rng.random(n) < 0.08, rng.exponential(5.0, size=n), 0.0)
+        xi, p_val = mc.chatterjee_xi(x_sorted, y_zero_inf)
+        self.assertGreaterEqual(xi, -1.0)
+        self.assertLessEqual(xi, 1.0)
+        self.assertLess(abs(xi), 0.06)
+        self.assertGreater(p_val, 0.01)
+        s1 = mc.gamboa_rank_sobol(x_sorted, y_zero_inf)
+        self.assertLess(abs(s1), 0.05)
+        summary = mc.quantile_mcse(y_zero_inf, positive_only=False)
+        self.assertIn('split_half_w1_over_gmd', summary)
+        self.assertTrue(np.isfinite(summary['split_half_w1_over_gmd']))
+        self.assertLess(summary['split_half_w1_over_gmd'], 0.15)
+
 
 if __name__ == '__main__':
     unittest.main()

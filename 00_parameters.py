@@ -8,7 +8,7 @@ at the root of the repository.
 
 The first stage. Checks the settings in `src/params_schema.py`, prints them and says which input files
 are on disk, then writes the register of them: `params.xlsx` and
-`documentation/claude/PARAMETER_REFERENCE.md`. Press Run.
+`documentation/gemini/PARAMETER_REFERENCE.md`. Press Run.
 
 **To change a setting, edit `src/params_schema.py`**, then press Run here to refresh the register. The
 spreadsheet and the Markdown reference are OUTPUTS: editing either of them changes nothing, because
@@ -33,7 +33,7 @@ from src.params_io import PARAMS_FILE, reference, save  # noqa: E402
 from src.params_schema import ParameterError, absolute, current, flatten, source_status  # noqa: E402
 
 # The Markdown copy of the register, with the documents Claude writes for this project.
-REFERENCE_FILE = absolute(os.path.join('documentation', 'claude', 'PARAMETER_REFERENCE.md'))
+REFERENCE_FILE = absolute(os.path.join('documentation', 'gemini', 'PARAMETER_REFERENCE.md'))
 
 
 def main() -> int:

@@ -5,11 +5,11 @@ categories) and their combined demand with hyperscale AI data centers under the 
 chemical elements** across four dismantling groups and 14 parts, plus a separate **D3 upstream primary manufacturing
 layer** (`Si_11N`, `Ga`, `In`), with end-of-life (`E46.1`) collection flows and USGS 2025 resource-limit checks.
 
-**New here? Start with [`documentation/claude/METHODOLOGY.md`](documentation/claude/METHODOLOGY.md)** and the
+**New here? Start with [`documentation/gemini/METHODOLOGY.md`](documentation/gemini/METHODOLOGY.md)** and the
 phase-by-phase before-vs-after synthesis in
-[`documentation/claude/OVERHAUL_IMPACT_REPORT.md`](documentation/claude/OVERHAUL_IMPACT_REPORT.md) (A4 PDF:
+[`documentation/gemini/OVERHAUL_IMPACT_REPORT.md`](documentation/gemini/OVERHAUL_IMPACT_REPORT.md) (A4 PDF:
 `OVERHAUL_IMPACT_REPORT.pdf`), then open the numbered scripts at the top of the project in order. Current status lives
-in [`documentation/claude/HANDOVER.md`](documentation/claude/HANDOVER.md).
+in [`documentation/gemini/HANDOVER.md`](documentation/gemini/HANDOVER.md).
 
 ## Running it
 
@@ -21,7 +21,7 @@ refreshes its local copy of `RAWCLICDataCenters` Stage `08` draws whenever a new
 
 | Stage | Script | What it does |
 |---|---|---|
-| 00 | `00_parameters.py` | Validates `src/params_schema.py`, checks input files on disk, writes `params.xlsx` and `documentation/claude/PARAMETER_REFERENCE.md`. |
+| 00 | `00_parameters.py` | Validates `src/params_schema.py`, checks input files on disk, writes `params.xlsx` and `documentation/gemini/PARAMETER_REFERENCE.md`. |
 | 01 | `01_schemas.py` | Validates every local workbook (`humanoid_robots_2040_workbook.xlsx`, `shared_lists.xlsx`, `element_recipes.xlsx`, `humanoid_register.xlsx`, all 6 `parts_taken_apart.xlsx`, `rawclic_materials_local.xlsx`, `element_reference.xlsx`, `MCS2026_Commodities_Data.csv`), including register-vs-parts mass and 38-element checks; draws `figures/schemas/`. |
 | 02 | `02_composition.py` | Draws **38 chemical elements** + separate **D3 upstream** (`Si_11N, Ga, In`) across 14 parts (`composition.draws = 200,000`, `SeedSequence` streams) using native `RAWCLICMaterials` Tier PCBs (Iman–Conover $\rho=+0.75$, `E51`/`E38` dedup), Bulk-vs-GBD NdFeB (`78/22 PrNd`), certified alloys, flagship NMC/NCMA/LFP packs, 3 actuator architectures + brakes + hands, and coherent mass-budget simplex (`0 %` negative frames). Exports **both** single-robot draws (for `02`/`03`) and **correlated Dirichlet fleet-average draws** (`fleet_taken_apart.npy`, `fleet_pack_kwh.npy`, `fleet_chemistry_share.npy`, `fleet_upstream.npy`) + Spearman/PRCC `sensitivity_summary.csv`. |
 | 03 | `03_comparison.py` | Draws all six robot types side by side into `figures/comparison/` (mass by material/group/region, all 33 robot elements, copper recycled vs. alloy-fixed) from `02`'s single-robot draws. |
@@ -47,7 +47,7 @@ The tests run from a terminal in the project folder:
 | `src/mc_engine.py`, `src/material_models.py` | Shared Monte Carlo engine (`SeedSequence`, `skewed_triangular_draw`, Iman–Conover, Weibull, coupled survival, AR(1) growth, symmetric logistic-normal AR(1) simplex, PRCC) and native `RAWCLICMaterials` sampling models. |
 | `data/researched/rawclic_materials_local.xlsx` | Local public `RAWCLICMaterials` lookup workbook (7 tables: `PCBArchetypes`, `PCBElectronics`, `SensorMappings`, `PermanentMagnets`, `AlloyGrades`, `CableTypes`, `UpstreamMultipliers`; zero external paths, zero NDA). |
 | `data/raw/element_reference.xlsx`, `data/raw/MCS2026_Commodities_Data.csv` | Self-contained public 2025 world mine production and reserves tables for all 38 tracked elements (pinned `usgs_reference_year = 2025`). |
-| `documentation/claude/OVERHAUL_IMPACT_REPORT.md`, `OVERHAUL_IMPACT_REPORT.pdf` | Complete phase-by-phase before-vs-after impact report with 7 embedded 300-dpi comparison figures (`impact_figures/`). |
+| `documentation/gemini/OVERHAUL_IMPACT_REPORT.md`, `OVERHAUL_IMPACT_REPORT.pdf` | Complete phase-by-phase before-vs-after impact report with 7 embedded 300-dpi comparison figures (`impact_figures/`). |
 | `tools/make_humanoid_register.py` | Writes `data/researched/humanoid_register.xlsx`, the register of every known humanoid robot with its one or two robot types (sheet Robots), and every robot of types 1 to 6 with what 02's run does with it (sheets Type 1 to Type 6; Type 5 and Type 6 since 2026-11-01, EVIDENCE.md E16.6), from the catalogue in `data/raw/` and the decisions held in it (EVIDENCE.md E4 to E4.11, E10.1, E11.7, E16.6). Not a stage. Press Run, no arguments; it replaces the file. A change to a decision is made in it, not in the `.xlsx`. |
 | `tools/1_compact_research_developer/make_parts_taken_apart.py` | Writes `data/researched/1_compact_research_developer/parts_taken_apart.xlsx` with the values agreed in EVIDENCE.md E2.8 to E2.8e and E5 (every robot of type 1, one block each). Not a stage: it writes an input, not a result. Press Run, no arguments; it replaces the file. A change to the values is made in it, not in the `.xlsx`. |
 | `tools/2_full_scale_general_purpose_ai_research/make_parts_taken_apart.py` | Writes `data/researched/2_full_scale_general_purpose_ai_research/parts_taken_apart.xlsx` with the values agreed in EVIDENCE.md E6.8, E7.5, E8.3 and E9.6 (type 2's batch 1, five robots, the GR-1 in two versions; its batch 2, 24 robots, the H2-X in two versions; its batch 2b, 24 robots, the Walker Tienkung in two versions; its 43 robots on wheels, the AICO 2, the RB-Y1 and the R1-D in two versions each; one block each, 102 in all), type 2's own template where a maker gives no joint torques (E7.4), and its template on wheels for a robot on wheels (E9.6). As type 1's builder. |
@@ -68,8 +68,8 @@ The tests run from a terminal in the project folder:
 | `data/parts_taken_apart/<n>_<name>/`, `figures/parts_taken_apart/<n>_<name>/` | What 02 writes of each robot type taken apart, part by part (`.npy`, float32, with their columns in `.txt`: the robots drawn, parts, materials, materials by grade, elements, elements by the material they come from (read by 03); a summary), and its figures of where the critical elements and each material sit. Outputs: rewritten by every run. |
 | `params.xlsx` | The register of the settings. An output: editing it changes nothing. |
 | `documentation/sources/` | Matthias's sources: the research reports, the earlier workbooks, the component diagram. |
-| `documentation/claude/` | Written by Claude: how the model works, where the work stands, every check made. |
-| `documentation/claude/research_2026-11-01/` | Written by Claude: the research of 2026-11-01 as read (batch 3 of types 3 and 4, types 5 and 6): each figure with its quote and address (`firsthand_*.md`), the research agents' reports as received, the arithmetic of E15's modes. The record behind EVIDENCE.md E15 and E16. |
+| `documentation/gemini/` | Written by Claude: how the model works, where the work stands, every check made. |
+| `documentation/gemini/research_2026-11-01/` | Written by Claude: the research of 2026-11-01 as read (batch 3 of types 3 and 4, types 5 and 6): each figure with its quote and address (`firsthand_*.md`), the research agents' reports as received, the arithmetic of E15's modes. The record behind EVIDENCE.md E15 and E16. |
 | `HumanoidRobotsMC/`, `data/02_HumanoidlRobots.xlsx` | The earlier Monte Carlo model of four robot classes, copied from the Empa folder on 2026-10-26. Not part of the stages; see the handover. |
 
 ## Setup
@@ -91,7 +91,7 @@ Python 3.14.4 from pyenv, in a virtual environment in the project folder. No con
 
 https://github.com/MattRoess/RAWCLICHumanoidRobots, public, branch `main`. It holds the code, the documents and the
 font of the pages (`fonts/Luciole/`) only. Not in the repository, by `.gitignore`: the workbooks and every other `.xlsx`, everything the stages write
-(the figures, the draws in `data/consolidated/` and `data/parts_taken_apart/`, `params.xlsx`, `documentation/claude/PARAMETER_REFERENCE.md`), and
+(the figures, the draws in `data/consolidated/` and `data/parts_taken_apart/`, `params.xlsx`, `documentation/gemini/PARAMETER_REFERENCE.md`), and
 the earlier model `HumanoidRobotsMC/`. A fresh clone cannot run 01 to 03 until `data/raw/humanoid_robots_2040_workbook.xlsx`,
 `data/researched/shared_lists.xlsx` and `data/researched/element_recipes.xlsx` are supplied separately, and
 each `data/researched/<n>_<name>/parts_taken_apart.xlsx` is written by pressing Run on its type's builder, `tools/<n>_<name>/make_parts_taken_apart.py`.

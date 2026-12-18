@@ -4,22 +4,22 @@ Two folders, so that one sees who contributed what:
 
 - **[`sources/`](sources/)**: Matthias's sources, copied in by him or on his word. Not written for this project,
   and not covered by its licence.
-- **[`claude/`](claude/)**: written by Claude for this project: how the model works, where the work stands, the
+- **[`gemini/`](gemini/)**: assistant documentation, verification, reports, appendix, and presentations for this project: how the model works, where the work stands, the
   check of every step, the settings.
 
-**New here? Start with [`claude/METHODOLOGY.md`](claude/METHODOLOGY.md)**, then open the numbered scripts at the
+**New here? Start with [`gemini/METHODOLOGY.md`](gemini/METHODOLOGY.md)**, then open the numbered scripts at the
 top of the project in order.
 
-## `claude/`: written by Claude
+## `gemini/`: assistant documentation, verification, reports, appendix, and presentations
 
 | File | What it is |
 |---|---|
-| [METHODOLOGY.md](claude/METHODOLOGY.md) | The model step by step: the stages, the workbook, the six categories, the checks, what the schemas show. |
-| [HANDOVER.md](claude/HANDOVER.md) | Where the work stands, newest first: the decisions, who made them, what is open. |
-| [EVIDENCE.md](claude/EVIDENCE.md) | The check of the inputs against sources outside the project: every web source with its URL, its kind, what was read and what it says. E1: the element recipes of the materials. |
-| [VERIFICATION.md](claude/VERIFICATION.md) | Every verification and validation: what, how, against what, the result, the date, what it does not cover. |
-| [PARAMETER_REFERENCE.md](claude/PARAMETER_REFERENCE.md) | Every setting and what it does. **Generated** by `00_parameters.py` from `src/params_schema.py`; do not edit. Not in the GitHub repository: run 00 to write it. |
-| [SHARED_LISTS.md](claude/SHARED_LISTS.md) | The shared part groups, body regions and materials that make the six robots comparable, with where each of the 68 parts and 35 material names goes. Decided by Matthias on 2026-10-26, point by point. The placements themselves are in `data/researched/shared_lists.xlsx`. |
+| [METHODOLOGY.md](gemini/METHODOLOGY.md) | The model step by step: the stages, the workbook, the six categories, the checks, what the schemas show. |
+| [HANDOVER.md](gemini/HANDOVER.md) | Where the work stands, newest first: the decisions, who made them, what is open. |
+| [EVIDENCE.md](gemini/EVIDENCE.md) | The check of the inputs against sources outside the project: every web source with its URL, its kind, what was read and what it says. E1: the element recipes of the materials. |
+| [VERIFICATION.md](gemini/VERIFICATION.md) | Every verification and validation: what, how, against what, the result, the date, what it does not cover. |
+| [PARAMETER_REFERENCE.md](gemini/PARAMETER_REFERENCE.md) | Every setting and what it does. **Generated** by `00_parameters.py` from `src/params_schema.py`; do not edit. Not in the GitHub repository: run 00 to write it. |
+| [SHARED_LISTS.md](gemini/SHARED_LISTS.md) | The shared part groups, body regions and materials that make the six robots comparable, with where each of the 68 parts and 35 material names goes. Decided by Matthias on 2026-10-26, point by point. The placements themselves are in `data/researched/shared_lists.xlsx`. |
 
 ## `sources/`: Matthias's sources
 
