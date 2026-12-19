@@ -1,15 +1,29 @@
 # Gemini Handover — `RAWCLICHumanoidRobots` (Complete Zero-NDA Pickup Blueprint)
 
-**Last Updated:** 2026-12-18 (`18:06 CET`, on 16 GB Mac / Gemini Carbon — **End-of-Session Handover Before Zero-NDA Commit & Push: Unified All `documentation/claude/` Files into `documentation/gemini/` (`00_parameters.py`, `src/params_io.py`, `.gitignore` Updated; `test_parameters.py` `6/6` OK), Codified PowerPoint & Swiss `1'000` Slide Rules in `GEMINI.md`, Upgraded `A2` Six-Class Orthographic CAD Illustration, Completed Ground-Up Public Zero-NDA Critical Review Monograph (`.md` + `.pdf`), and Verified Zero-NDA Compliance Across All Files**)  
-**Repository Visibility:** **PUBLIC (`main` branch, HEAD `7abed98`) — STRICT ZERO-NDA RULE!** (`0` NDA violations verified via `audit_zero_nda.py`). Never place private sibling workbook names, confidential supplier names, or internal sibling identifiers into any file in this repository.  
-**Standing Rulebooks (`2026-12-18`):**
-- [`../GEMINI.md`](../../../GEMINI.md) (`§0–§5`) — Master Antigravity rulebook across all `GitHub/` projects on both Macs.
-- [`../CLAUDE.md`](../../../CLAUDE.md) (`§0–§6`) — Master RAWCLIC specification rulebook on both Macs.
-- [`GEMINI.md`](../../GEMINI.md) (`§1–§6`) — Repository rules: strict Zero-NDA gate; secondary raw materials (metals & alloys) strictly first; ask before modifying code/workbooks/files or running `git commit`/`push`; never stop silently; zero personal references in scientific texts; mandatory `FigureTests v0.13.0` (`0` faults) + visual PNG/PDF inspection.
+**Last Updated:** 2026-12-19 (`12:45 CET`, on 16 GB Mac — **End-of-Session Handover Before Zero-NDA Commit & Push: Formalized Shared RAWCLIC Trust & Credibility Scale (`v1.0`, `../TRUST_QUALIFICATION_SCALE.md` + `.pdf`), Released `../StatisticalTests v0.9.0` (`statistical_tests.trust`, `84/84` Pytest PASS), Backfilled Deterministic `[V, P, R, E, B]` Profiles & `U1/U2/U3` Roll-Ups into Public Zero-NDA Humanoid Critical Review Monograph (`.md` + `.pdf`), and Codified Mandatory Companion `.pdf` Rule in `GEMINI.md`**)  
+**Repository Visibility:** **PUBLIC (`main` branch) — STRICT ZERO-NDA RULE!** (`0` NDA violations verified across all public deliverables). Never place private sibling workbook names, confidential supplier names, or internal sibling identifiers into any file in this repository.  
+**Standing Rulebooks (`2026-12-19`):**
+- [`../TRUST_QUALIFICATION_SCALE.md`](../../../TRUST_QUALIFICATION_SCALE.md) & [`.pdf`](../../../TRUST_QUALIFICATION_SCALE.pdf) — Shared RAWCLIC Trust & Credibility Scale (`v1.0`, implemented in `statistical_tests.trust >= v0.9.0`).
+- [`../CLAUDE.md`](../../../CLAUDE.md) (`§0–§6`) — Master RAWCLIC specification rulebook on both Macs (updated `2026-12-19` with Trust Scale & Mandatory Companion `.pdf` rules).
+- [`GEMINI.md`](../../GEMINI.md) (`§1–§6`) — Repository rules: strict Zero-NDA gate; secondary raw materials (metals & alloys) strictly first; ask before modifying code/workbooks/files or running `git commit`/`push`; mandatory companion `.pdf` for every standalone document; strictly diagnostic Trust Scale; mandatory `FigureTests v0.13.0` (`0` faults) + visual PNG/PDF inspection.
 
 ---
 
-## 1. Exact State of Completed & Verified Public Zero-NDA Deliverables (`2026-12-18 10:26 CET`)
+## 0. Session Summary (`2026-12-19 11:32–12:45 CET`) — Completed & Verified (100 % Zero-NDA)
+
+1. **Shared Cross-Project Trust Scale (`../TRUST_QUALIFICATION_SCALE.md` & `.pdf`) & `../StatisticalTests v0.9.0`:**
+   - Implemented the deterministic **RAWCLIC Trust & Credibility Scale (`v1.0`)** in `../StatisticalTests/src/statistical_tests/trust.py` (`v0.9.0`, `84/84` Pytest PASS, proof-first `tests/test_trust.py`) with `U1/U2/U3` Contexts of Use, 5 orthogonal dimensions `[V, P, R, E, B]`, `+25` weakest-link bottleneck cap, sensitivity-weighted provenance without silent normalization, Anti-Inflation disclosure check, and strictly diagnostic Non-Interference Rule.
+   - Added standing pointers for both the Trust Scale and Mandatory Companion `.pdf` rule in `GEMINI.md` and `../CLAUDE.md`.
+2. **Backfilled Public Zero-NDA Humanoid Critical Review Monograph (`.md` + `.pdf`):**
+   - Updated [`HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.md`](HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.md) (§7.1) with deterministic `[V, P, R, E, B]` profiles across all 7 humanoid layers (`7a U3 Forecast`, `7b U2 Stress Test`), Context-separated roll-ups (`U1: 72.9 % [75 %]`, `U2: 88.6 % [90 %]`, `U3: 25.0 % [25 %, cap]`; post-disclosure `U1: 77.4 %`, `U2: 90.8 %`; `≥ 87 %` requires executing the 5 primary teardown & assay campaigns in §7.2).
+   - Rebuilt [`HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.pdf`](HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.pdf) (`10.72 MB`, `35 pages`, `0` errors, `0` overfull boxes).
+   - Recorded verification entry `V253` in [`VERIFICATION.md`](VERIFICATION.md) and verified **`0` Zero-NDA violations**.
+3. **Unchanged / Pickup Point:**
+   - Zero pipeline scripts, workbooks, `.npy`/`.csv` draws, or `requirements.txt` pins modified; when new primary teardowns or data arrive, follow the Pickup Playbook in §3 below.
+
+---
+
+## 1. Prior Verified Baseline (`2026-12-18`)
 
 1. **`../FigureTests v0.13.0` (`72/72` Unit Tests Passing, `0` Regressions):**
    - All 7 automated readability/layout rules (`large_number_scale`, `jargon_and_codes`, `axis_label_width`, `dead_space`, `legend_overload`, `flowchart_key`, `illust_no_prose`) active and verified; `RAWCLICHumanoidRobots/{data,figures}` 100 % untouched.

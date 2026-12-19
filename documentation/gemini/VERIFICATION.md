@@ -106,6 +106,24 @@ material declaration). Until then the elements of one robot are **not validated*
 95 % ranges.
 
 
+## 2026-12-19
+
+### V253. RAWCLIC Trust & Credibility Scale (`v1.0`), `StatisticalTests v0.9.0` (`statistical_tests.trust`), and Formal Backfill of Humanoid Critical Review Report
+
+**His words (2026-12-19):** *"I want that you work out a general discription, so that it is easy to use the same scale or a refinment of the scale for next projects"*, then *"Yes do 1 to 3"*.
+
+**What & How.**
+- Added standing pointer in `GEMINI.md` to shared `../TRUST_QUALIFICATION_SCALE.md` (`v1.0`) and `statistical_tests.trust >= v0.9.0`.
+- Backfilled §7.1 of `documentation/gemini/HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.md` with the deterministic `[V, P, R, E, B]` profiles computed by `statistical_tests.trust` across all 7 humanoid layers (`7a U3 Forecast`, `7b U2 Stress Test`), Context-separated roll-ups (`U1: 72.9 % [75 %]`, `U2: 88.6 % [90 %]`, `U3: 25.0 % [25 %, cap]`), and Anti-Inflation disclosure verdict (`U1` to `77.4 %`, `U2` to `90.8 %` via `B/R` only; `≥ 87 %` requires primary teardowns & lab assays).
+- Rebuilt `documentation/gemini/HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.pdf` and ran zero-NDA word-boundary audit across all public deliverables.
+
+**Result.**
+- `../StatisticalTests v0.9.0`: **`84 / 84 PASS`** (`test_trust.py` 6/6 PASS after initial failing proof).
+- `HUMANOID_ROBOTS_CRITICAL_REVIEW_AND_SENSITIVITY_REPORT.pdf`: `10.72 MB`, `35 pages`, **`0` errors**, **`0` overfull boxes**.
+- Zero-NDA audit: **`0` violations**. No pipeline code, workbooks, draws, or `requirements.txt` pins modified.
+
+---
+
 ## 2026-12-17
 
 ### V252. Critical review `P0` + `P1` fixes (`chatterjee_xi` exact tie/zero-inflation, `split_half_w1_over_gmd`, and shared BOM epistemic multipliers `G_full` in `02_composition.py`), `31.26 GiB` conflict-file cleanup, and external literature reconciliation
